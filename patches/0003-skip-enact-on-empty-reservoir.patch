@@ -1,0 +1,19 @@
+diff --git a/Trio/Sources/APS/APSManager.swift b/Trio/Sources/APS/APSManager.swift
+index ce45d0c46..cf20dd9b2 100644
+--- a/Trio/Sources/APS/APSManager.swift
++++ b/Trio/Sources/APS/APSManager.swift
+@@ -796,6 +796,14 @@ final class BaseAPSManager: APSManager, Injectable {
+             return false
+         }
+ 
++        // An empty reservoir cannot deliver anything, yet the pump still accepts the commands and Trio would
++        // record every SMB and temp basal as delivered (phantom IOB). Treat it like a suspended pump.
++        // nil = unknown reading, 0xDEADBEEF = Omnipod above 50 U: both pass.
++        if let reservoir = pump.currentReservoir, reservoir <= 0 {
++            info(.loop, "Determination not enacted: reservoir empty")
++            return false
++        }
++
+         // Unable to do temp basal during manual temp basal 😁
+         if isManualTempBasal {
+             throw APSError.manualBasalTemp(message: "Loop not possible during the manual basal temp")
