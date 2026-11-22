@@ -7,17 +7,22 @@ Read-only with respect to dosing: it only reads settings and adds one optional
 field (`trioSettings`) to the profile document that Trio already uploads.
 
 diff --git a/Trio/Sources/Models/NightscoutStatus.swift b/Trio/Sources/Models/NightscoutStatus.swift
-index 439e77d96..e1a3d9cb3 100644
+index 662e83852..dbd9df4f2 100644
 --- a/Trio/Sources/Models/NightscoutStatus.swift
 +++ b/Trio/Sources/Models/NightscoutStatus.swift
-@@ -80,6 +80,21 @@ struct NightscoutProfileStore: JSON {
-     let expirationDate: Date?
-     /// Remote command types this build accepts; followers hide unsupported actions.
-     let remoteCommands: [String]?
+@@ -84,6 +84,8 @@ struct NightscoutProfileStore: JSON {
+     /// Default is named by its store key.
+     var scheduledSwitches: [ScheduledProfileSwitch]? = nil
+     var scheduledSwitchesFingerprint: String? = nil
 +    /// Optional full-settings attachment, see docs/trio-settings-upload.md.
-+    var trioSettings: NightscoutTrioSettings?
-+}
-+
++    var trioSettings: NightscoutTrioSettings? = nil
+ }
+ 
+ /// The values a remote profile editor may offer, glucose in `units`.
+@@ -183,6 +185,19 @@ extension ScheduledNightscoutProfile {
+     }
+ }
+ 
 +/// Full Trio settings attached to the uploaded profile document (contract: docs/trio-settings-upload.md).
 +struct NightscoutTrioSettings: JSON {
 +    let schemaVersion: Int
@@ -29,14 +34,16 @@ index 439e77d96..e1a3d9cb3 100644
 +    let preferences: Preferences
 +    let settings: TrioSettings
 +    let pumpSettings: PumpSettings
- }
- 
++}
++
  struct NightscoutPresetOverride: JSON {
+     let name: String
+     let duration: Decimal?
 diff --git a/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift b/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
-index 3562eb045..af8a65584 100644
+index c799a1aaa..de00750d1 100644
 --- a/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
 +++ b/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
-@@ -102,6 +102,16 @@ extension SettingsExport {
+@@ -104,6 +104,16 @@ extension SettingsExport {
              }
              let fileURL = documentsDirectory.appendingPathComponent(fileName)
  
@@ -53,7 +60,7 @@ index 3562eb045..af8a65584 100644
              var exportSettings: [ExportSetting] = []
  
              let trioSettings = settingsManager.settings
-@@ -1242,24 +1252,31 @@ extension SettingsExport {
+@@ -1302,24 +1312,31 @@ extension SettingsExport {
                  }
              }
  
@@ -101,7 +108,7 @@ index 3562eb045..af8a65584 100644
                  debug(.settings, "Writing settings export (\(content.count) characters)")
  
 diff --git a/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift b/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
-index 62223f742..3e756e237 100644
+index 0771807e8..35675c4b9 100644
 --- a/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
 +++ b/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
 @@ -1,5 +1,6 @@
@@ -111,7 +118,7 @@ index 62223f742..3e756e237 100644
  import Foundation
  import LoopKit
  import LoopKitUI
-@@ -23,7 +24,7 @@ protocol NightscoutManager: GlucoseSource {
+@@ -25,7 +26,7 @@ protocol NightscoutManager: GlucoseSource {
      var cgmURL: URL? { get }
  }
  
@@ -120,8 +127,8 @@ index 62223f742..3e756e237 100644
      @Injected() private var keychain: Keychain!
      @Injected() private var determinationStorage: DeterminationStorage!
      @Injected() var glucoseStorage: GlucoseStorage!
-@@ -41,6 +42,8 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
-     @Injected() private var apsManager: APSManager!
+@@ -45,6 +46,8 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+     @Injected() private var deviceDataManager: DeviceDataManager!
  
      private let processQueue = DispatchQueue(label: "BaseNetworkManager.processQueue")
 +    private var settingsExportResolver: Resolver?
@@ -129,7 +136,7 @@ index 62223f742..3e756e237 100644
      private var ping: TimeInterval?
  
      /// Coalesces and serializes upload runs so no two runs of the same pipeline overlap.
-@@ -266,6 +269,15 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -271,6 +274,15 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
  
      init(resolver: Resolver) {
          injectServices(resolver)
@@ -145,7 +152,7 @@ index 62223f742..3e756e237 100644
  
          uploadSerializer = NightscoutUploadSerializer { [weak self] pipeline in
              await self?.performUpload(for: pipeline)
-@@ -861,7 +873,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -830,7 +842,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                  let expireDate = BuildDetails.shared.calculateExpirationDate()
                  let remoteCommands = TrioRemoteControl.CommandType.supported.map(\.rawValue)
  
@@ -154,8 +161,8 @@ index 62223f742..3e756e237 100644
                      defaultProfile: defaultProfile,
                      startDate: now,
                      mills: Int(now.timeIntervalSince1970) * 1000,
-@@ -877,6 +889,10 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
-                     remoteCommands: remoteCommands
+@@ -849,6 +861,10 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+                     scheduledSwitchesFingerprint: scheduledSwitches.fingerprint
                  )
  
 +                // Read-only extra: never throws, bounded by a timeout. On any problem the profile goes without it.
@@ -165,9 +172,9 @@ index 62223f742..3e756e237 100644
                  guard let nightscout = nightscoutAPI, isNetworkReachable else {
                      if !isNetworkReachable {
                          debug(.nightscout, "Profile upload skipped: network unreachable")
-@@ -888,6 +904,11 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
- 
+@@ -861,6 +877,11 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                  try await nightscout.uploadProfile(profileStore)
+                 try await therapyProfileStorage.markProfilesUploaded(storedProfiles)
  
 +                if let trioSettings = trioSettings {
 +                    UserDefaults.standard.set(trioSettings.hash, forKey: Self.trioSettingsHashKey)
@@ -177,7 +184,7 @@ index 62223f742..3e756e237 100644
                  BuildDetails.shared.recordUploadedExpireDate(expireDate: expireDate)
                  BuildDetails.shared.recordUploadedRemoteCommands(remoteCommands)
  
-@@ -901,6 +922,121 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -874,6 +895,121 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
          }
      }
  
@@ -296,6 +303,6 @@ index 62223f742..3e756e237 100644
 +        }
 +    }
 +
-     func importSettings() async -> ScheduledNightscoutProfile? {
+     func importSettings() async -> FetchedNightscoutProfileStore? {
          guard let nightscout = nightscoutAPI else {
              debug(.nightscout, "Settings import skipped: Nightscout not set up")
