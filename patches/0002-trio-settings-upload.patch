@@ -40,7 +40,7 @@ index 662e83852..dbd9df4f2 100644
      let name: String
      let duration: Decimal?
 diff --git a/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift b/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
-index c799a1aaa..de00750d1 100644
+index be9bf2165..ba87d4036 100644
 --- a/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
 +++ b/Trio/Sources/Modules/SettingsExport/SettingsExportStateModel.swift
 @@ -104,6 +104,16 @@ extension SettingsExport {
@@ -108,7 +108,7 @@ index c799a1aaa..de00750d1 100644
                  debug(.settings, "Writing settings export (\(content.count) characters)")
  
 diff --git a/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift b/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
-index 0771807e8..35675c4b9 100644
+index e5b636d28..266f0f762 100644
 --- a/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
 +++ b/Trio/Sources/Services/Network/Nightscout/NightscoutManager.swift
 @@ -1,5 +1,6 @@
@@ -118,7 +118,7 @@ index 0771807e8..35675c4b9 100644
  import Foundation
  import LoopKit
  import LoopKitUI
-@@ -25,7 +26,7 @@ protocol NightscoutManager: GlucoseSource {
+@@ -26,7 +27,7 @@ protocol NightscoutManager: GlucoseSource {
      var cgmURL: URL? { get }
  }
  
@@ -127,7 +127,7 @@ index 0771807e8..35675c4b9 100644
      @Injected() private var keychain: Keychain!
      @Injected() private var determinationStorage: DeterminationStorage!
      @Injected() var glucoseStorage: GlucoseStorage!
-@@ -45,6 +46,8 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -46,6 +47,8 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
      @Injected() private var deviceDataManager: DeviceDataManager!
  
      private let processQueue = DispatchQueue(label: "BaseNetworkManager.processQueue")
@@ -136,7 +136,7 @@ index 0771807e8..35675c4b9 100644
      private var ping: TimeInterval?
  
      /// Coalesces and serializes upload runs so no two runs of the same pipeline overlap.
-@@ -271,6 +274,15 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -277,6 +280,15 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
  
      init(resolver: Resolver) {
          injectServices(resolver)
@@ -150,9 +150,9 @@ index 0771807e8..35675c4b9 100644
 +            .sink { [weak self] _ in self?.scheduleTrioSettingsUpload(delay: 0, onlyIfStale: true) }
 +            .store(in: &subscriptions)
  
-         uploadSerializer = NightscoutUploadSerializer { [weak self] pipeline in
-             await self?.performUpload(for: pipeline)
-@@ -830,7 +842,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+         NightscoutObjectIdStore.shared.snapshot()
+ 
+@@ -838,7 +850,7 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                  let expireDate = BuildDetails.shared.calculateExpirationDate()
                  let remoteCommands = TrioRemoteControl.CommandType.supported.map(\.rawValue)
  
@@ -161,7 +161,7 @@ index 0771807e8..35675c4b9 100644
                      defaultProfile: defaultProfile,
                      startDate: now,
                      mills: Int(now.timeIntervalSince1970) * 1000,
-@@ -849,6 +861,10 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -857,6 +869,10 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                      scheduledSwitchesFingerprint: scheduledSwitches.fingerprint
                  )
  
@@ -172,7 +172,7 @@ index 0771807e8..35675c4b9 100644
                  guard let nightscout = nightscoutAPI, isNetworkReachable else {
                      if !isNetworkReachable {
                          debug(.nightscout, "Profile upload skipped: network unreachable")
-@@ -861,6 +877,11 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -869,6 +885,11 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
                  try await nightscout.uploadProfile(profileStore)
                  try await therapyProfileStorage.markProfilesUploaded(storedProfiles)
  
@@ -184,7 +184,7 @@ index 0771807e8..35675c4b9 100644
                  BuildDetails.shared.recordUploadedExpireDate(expireDate: expireDate)
                  BuildDetails.shared.recordUploadedRemoteCommands(remoteCommands)
  
-@@ -874,6 +895,121 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
+@@ -882,6 +903,121 @@ final class BaseNightscoutManager: NightscoutManager, Injectable {
          }
      }
  
