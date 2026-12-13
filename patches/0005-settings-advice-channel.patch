@@ -328,10 +328,10 @@ index 000000000..8eadd626d
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
 new file mode 100644
-index 000000000..9cfa20b73
+index 000000000..07f366a93
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,301 @@
 +import Foundation
 +import LoopKit
 +import Swinject
@@ -362,6 +362,12 @@ index 000000000..9cfa20b73
 +    func profileNames() -> [String] {
 +        therapyProfileManager.profiles().map(\.name)
 +    }
++
++    func storeKey(forProfileName name: String) -> String {
++        therapyProfileManager.profile(named: name)?.storeKey ?? name
++    }
++
++    var profileUploadUnits: GlucoseUnits { settingsManager.settings.units }
 +
 +    var nightscoutURL: URL? {
 +        let urlString: String? = keychain.getValue(String.self, forKey: NightscoutConfig.Config.urlKey)
@@ -398,58 +404,26 @@ index 000000000..9cfa20b73
 +        }
 +    }
 +
-+    /// `profile` with the schedule of `key` replaced by `value`, or nil when `value` is not a schedule of that key.
-+    static func profile(_ profile: TrioTherapyProfile, replacing key: SettingsAdviceKey, with value: SettingsAdviceValue)
-+        -> TrioTherapyProfile?
-+    {
-+        guard case let .schedule(blocks) = value else { return nil }
-+        func entries() -> [TherapyScheduleEntry]? {
-+            let entries = blocks.compactMap { block in block.values.first.map { TherapyScheduleEntry(seconds: block.seconds, value: $0) } }
-+            return entries.count == blocks.count ? entries : nil
-+        }
-+        switch key {
-+        case .basal:
-+            guard let entries = entries() else { return nil }
-+            return TrioTherapyProfile(
-+                name: profile.name,
-+                basal: entries,
-+                carbRatio: profile.carbRatio,
-+                sensitivity: profile.sensitivity,
-+                target: profile.target
-+            )
-+        case .sens:
-+            guard let entries = entries() else { return nil }
-+            return TrioTherapyProfile(
-+                name: profile.name,
-+                basal: profile.basal,
-+                carbRatio: profile.carbRatio,
-+                sensitivity: entries,
-+                target: profile.target
-+            )
-+        case .carbratio:
-+            guard let entries = entries() else { return nil }
-+            return TrioTherapyProfile(
-+                name: profile.name,
-+                basal: profile.basal,
-+                carbRatio: entries,
-+                sensitivity: profile.sensitivity,
-+                target: profile.target
-+            )
-+        case .target:
-+            let targets = blocks.compactMap { block in
-+                block.values.first.map { TherapyTargetEntry(seconds: block.seconds, low: $0, high: block.values.last ?? $0) }
-+            }
-+            guard targets.count == blocks.count else { return nil }
-+            return TrioTherapyProfile(
-+                name: profile.name,
-+                basal: profile.basal,
-+                carbRatio: profile.carbRatio,
-+                sensitivity: profile.sensitivity,
-+                target: targets
-+            )
-+        default:
-+            return nil
-+        }
++    /// `profile` in the remote-command form, in `units`, with the schedule of `key` replaced by `value` as sent. Its
++    /// `therapyProfile(named:original:)` converts mmol/L back to mg/dL and keeps a value equal to the original at mmol/L
++    /// display precision, as for the remote `save_profile` command.
++    static func compactProfile(
++        _ profile: TrioTherapyProfile,
++        replacing key: SettingsAdviceKey,
++        with value: SettingsAdviceValue,
++        units: GlucoseUnits
++    ) -> CompactTherapyProfile? {
++        guard case let .schedule(blocks) = value, key.kind == .schedule else { return nil }
++        func number(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }
++        func glucose(_ value: Decimal) -> Double { number(units == .mmolL ? value.asMmolL : value) }
++        let sent = blocks.map { [Double($0.seconds)] + $0.values.map(number) }
++        return CompactTherapyProfile(
++            units: units == .mmolL ? "mmol" : "mg/dL",
++            basal: key == .basal ? sent : profile.basal.map { [Double($0.seconds), number($0.value)] },
++            carbratio: key == .carbratio ? sent : profile.carbRatio.map { [Double($0.seconds), number($0.value)] },
++            sens: key == .sens ? sent : profile.sensitivity.map { [Double($0.seconds), glucose($0.value)] },
++            target: key == .target ? sent : profile.target.map { [Double($0.seconds), glucose($0.low), glucose($0.high)] }
++        )
 +    }
 +
 +    func bounds(_ key: SettingsAdviceKey) -> SettingsAdviceBounds? {
@@ -497,11 +471,18 @@ index 000000000..9cfa20b73
 +    func settingsFingerprints() -> Set<String> {
 +        SettingsAdviceFingerprint.fingerprints(
 +            profile: therapyProfileManager.activeProfile(),
-+            preferences: settingsManager.preferences
++            preferences: settingsManager.preferences,
++            maxBasal: settingsManager.pumpSettings.maxBasal
 +        )
 +    }
 +
-+    func write(_ key: SettingsAdviceKey, value: SettingsAdviceValue, profileName: String?, useCustomPeakTime: Bool?) async throws {
++    func write(
++        _ key: SettingsAdviceKey,
++        value: SettingsAdviceValue,
++        profileName: String?,
++        useCustomPeakTime: Bool?,
++        units: GlucoseUnits
++    ) async throws {
 +        switch key.kind {
 +        case .preference:
 +            guard let keyPath = key.preferenceKeyPath, case let .scalar(number) = value else {
@@ -515,8 +496,9 @@ index 000000000..9cfa20b73
 +            settingsManager.preferences = preferences
 +        case .schedule:
 +            guard let profileName, let profile = therapyProfileManager.profile(named: profileName),
-+                  let updated = Self.profile(profile, replacing: key, with: value)
++                  let compact = Self.compactProfile(profile, replacing: key, with: value, units: units)
 +            else { throw SettingsAdviceError.refused(.conflict) }
++            let updated = try compact.therapyProfile(named: profile.name, original: profile)
 +            try await therapyProfileManager.save(
 +                updated,
 +                originalName: profile.name,
@@ -653,10 +635,10 @@ index 000000000..9cfa20b73
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
 new file mode 100644
-index 000000000..7f2128ac8
+index 000000000..479eb6306
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,227 @@
 +import Foundation
 +
 +/// The live settings the channel reads and writes.
@@ -666,6 +648,10 @@ index 000000000..7f2128ac8
 +    /// Trio's name of the profile that a Nightscout store key (`default`) or name refers to.
 +    func profileName(forStoreKey storeKey: String) -> String?
 +    func profileNames() -> [String]
++    /// The Nightscout store key of a profile (`default` for Default).
++    func storeKey(forProfileName name: String) -> String
++    /// The glucose unit of Trio's profile upload.
++    var profileUploadUnits: GlucoseUnits { get }
 +    /// Trio's Nightscout site, which a pairing code must name.
 +    var nightscoutURL: URL? { get }
 +    /// The value now; the effective peak for `insulinPeakTime`. `profileName` is used for schedules.
@@ -675,16 +661,76 @@ index 000000000..7f2128ac8
 +    /// The settings fingerprints (§7) of the active profile and the preferences, in mg/dL and in mmol/L.
 +    func settingsFingerprints() -> Set<String>
 +    /// Writes through the same paths as the settings screens. For `insulinPeakTime`, `value` is the stored peak and
-+    /// `useCustomPeakTime`, when not nil, the toggle.
-+    func write(_ key: SettingsAdviceKey, value: SettingsAdviceValue, profileName: String?, useCustomPeakTime: Bool?) async throws
++    /// `useCustomPeakTime`, when not nil, the toggle. Glucose values of a schedule are in `units`; mmol/L values are
++    /// converted with the `CompactTherapyProfile` rule.
++    func write(
++        _ key: SettingsAdviceKey,
++        value: SettingsAdviceValue,
++        profileName: String?,
++        useCustomPeakTime: Bool?,
++        units: GlucoseUnits
++    ) async throws
++}
++
++extension SettingsAdviceKey {
++    /// The schedule holds glucose values.
++    var isGlucose: Bool { self == .sens || self == .target }
++}
++
++extension SettingsAdviceValue {
++    /// The value with its glucose values (mg/dL) shown in `units`, at the unit's display precision.
++    func glucose(in units: GlucoseUnits) -> SettingsAdviceValue {
++        guard units == .mmolL, case let .schedule(blocks) = self else { return self }
++        return .schedule(blocks.map { SettingsAdviceBlock(seconds: $0.seconds, values: $0.values.map(\.asMmolL)) })
++    }
++
++    /// The highest value of a schedule, or the value.
++    var highest: Decimal? {
++        switch self {
++        case let .scalar(value): return value
++        case let .schedule(blocks): return blocks.flatMap(\.values).max()
++        }
++    }
++}
++
++extension SettingsAdviceValue {
++    /// Glucose values sent in `units`, as Trio would store them in mg/dL: the `CompactTherapyProfile` rule, where a
++    /// mmol/L value equal to `original`'s value at the same start time, shown in mmol/L, keeps the original.
++    func storedGlucose(sentIn units: GlucoseUnits, original: SettingsAdviceValue?) -> SettingsAdviceValue {
++        guard units == .mmolL, case let .schedule(blocks) = self else { return self }
++        var originals: [Int: [Decimal]] = [:]
++        if case let .schedule(originalBlocks)? = original {
++            for block in originalBlocks { originals[block.seconds] = block.values }
++        }
++        return .schedule(blocks.map { block in
++            let originalValues = originals[block.seconds]
++            let values = block.values.enumerated().map { index, value -> Decimal in
++                if let originalValues, index < originalValues.count, originalValues[index].asMmolL == value {
++                    return originalValues[index]
++                }
++                return value.asMgdL
++            }
++            return SettingsAdviceBlock(seconds: block.seconds, values: values)
++        })
++    }
++}
++
++extension SettingsAdviceBounds {
++    /// Glucose bounds (mg/dL) in `units`: mmol/L at one decimal.
++    func glucose(in units: GlucoseUnits) -> SettingsAdviceBounds {
++        guard units == .mmolL else { return self }
++        return SettingsAdviceBounds(min: min.asMmolL, max: max.asMmolL, step: Decimal(string: "0.1")!)
++    }
 +}
 +
 +/// The settings fingerprint (§7).
 +enum SettingsAdviceFingerprint {
-+    static func preferencesPart(_ value: (SettingsAdviceKey) -> Decimal) -> String {
-+        SettingsAdviceKey.fingerprintPreferenceKeys.map { key in
++    /// The preference and pump keys of the §5 table in table order, as `key=%.3f` of the stored value, then
++    /// `useCustomPeakTime=0|1`, joined by `;`.
++    static func preferencesPart(useCustomPeakTime: Bool, _ value: (SettingsAdviceKey) -> Decimal) -> String {
++        (SettingsAdviceKey.fingerprintPreferenceKeys.map { key in
 +            "\(key.rawValue)=" + String(format: "%.3f", NSDecimalNumber(decimal: value(key)).doubleValue)
-+        }.joined(separator: ";")
++        } + ["useCustomPeakTime=\(useCustomPeakTime ? 1 : 0)"]).joined(separator: ";")
 +    }
 +
 +    static func fingerprint(profilePart: String, preferencesPart: String) -> String {
@@ -692,8 +738,10 @@ index 000000000..7f2128ac8
 +    }
 +
 +    /// In mg/dL and in mmol/L, the same rule as `TrioTherapyProfile.matchesFingerprint`.
-+    static func fingerprints(profile: TrioTherapyProfile, preferences: Preferences) -> Set<String> {
-+        let prefs = preferencesPart { key in key.preferenceKeyPath.map { preferences[keyPath: $0] } ?? 0 }
++    static func fingerprints(profile: TrioTherapyProfile, preferences: Preferences, maxBasal: Decimal) -> Set<String> {
++        let prefs = preferencesPart(useCustomPeakTime: preferences.useCustomPeakTime) { key in
++            key == .maxBasal ? maxBasal : key.preferenceKeyPath.map { preferences[keyPath: $0] } ?? 0
++        }
 +        return Set([GlucoseUnits.mgdL, .mmolL].map {
 +            fingerprint(profilePart: profile.fingerprintCanonicalString(units: $0), preferencesPart: prefs)
 +        })
@@ -767,22 +815,46 @@ index 000000000..7f2128ac8
 +        if !access.settingsFingerprints().contains(fingerprint) {
 +            contextConflict = true
 +        }
-+
 +        let storageKey = SettingsAdviceState.storageKey(key, profileName: profileName)
++        let current = contextConflict ? nil : access.currentValue(key, profileName: profileName)
++        var from = SettingsAdviceValue(json: change.from)
++        var to = SettingsAdviceValue(json: change.to)
++        var toOffStep = false
++        if key.isGlucose {
++            // Glucose values come in the unit of the profile upload. `from` is matched against Trio's values shown in that
++            // unit; `to` is measured as the mg/dL value Trio would store.
++            guard let units = change.glucoseUnits else { return .refused(.unsupported) }
++            if units != access.profileUploadUnits {
++                contextConflict = true
++            }
++            if let sentFrom = from, let current {
++                let displayBounds = SettingsAdviceBounds(min: 0, max: 100_000, step: units == .mmolL ? Decimal(string: "0.1")! : 1)
++                from = SettingsAdviceRules.matches(sentFrom, current.glucose(in: units), bounds: displayBounds) ? current : nil
++            }
++            if units == .mmolL, case let .schedule(blocks)? = to {
++                let tenths = blocks.flatMap(\.values).map { $0 * 10 }
++                toOffStep = tenths.contains { $0 != $0.rounded(scale: 0) }
++            }
++            to = to?.storedGlucose(sentIn: units, original: current)
++        }
++
 +        let input = SettingsAdviceRuleInput(
 +            key: change.key,
 +            kind: change.kind,
 +            bounds: access.bounds(key),
-+            current: contextConflict ? nil : access.currentValue(key, profileName: profileName),
++            current: current,
 +            anchor: state.anchors[storageKey],
 +            lastApplied: state.lastApplied[storageKey],
 +            lastAppliedAt: state.lastAppliedAt,
 +            now: now,
 +            source: message.source,
-+            from: SettingsAdviceValue(json: change.from),
-+            to: SettingsAdviceValue(json: change.to),
++            from: from,
++            to: to,
 +            contextConflict: contextConflict,
-+            peak: key == .insulinPeakTime ? access.peakContext() : nil
++            peak: key == .insulinPeakTime ? access.peakContext() : nil,
++            maxBasal: key == .basal ? access.currentValue(.maxBasal, profileName: nil)?.highest : nil,
++            highestBasal: key == .maxBasal ? access.currentValue(.basal, profileName: access.activeProfileName)?.highest : nil,
++            toOffStep: toOffStep
 +        )
 +        return result(SettingsAdviceRules.evaluate(input))
 +    }
@@ -796,10 +868,10 @@ index 000000000..7f2128ac8
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
 new file mode 100644
-index 000000000..55d44bf0f
+index 000000000..9bf1714e2
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,689 @@
 +import CryptoKit
 +import Foundation
 +
@@ -807,7 +879,9 @@ index 000000000..55d44bf0f
 +// schemaVersion, the issuedAt window, TOTP and the adviceId replay check. They prove that a message is genuine and fresh,
 +// and are not repeated at Apply.
 +
-+/// A JSON value. Numbers are kept as decimals rounded to six places, so `2.2` compares equal to `Decimal(string: "2.2")`.
++/// A JSON value. A received message is read with `parse`, which takes every number from its text with
++/// `Decimal(string:)`, never through `Double`. Values stored by Trio itself go through `Codable`, where numbers are
++/// rounded to six places.
 +enum SettingsAdviceJSON: Codable, Equatable, Sendable {
 +    case null
 +    case bool(Bool)
@@ -845,6 +919,32 @@ index 000000000..55d44bf0f
 +        }
 +    }
 +
++    subscript(key: String) -> SettingsAdviceJSON? {
++        guard case let .object(fields) = self else { return nil }
++        return fields[key]
++    }
++
++    var stringValue: String? {
++        guard case let .string(value) = self else { return nil }
++        return value
++    }
++
++    var numberValue: Decimal? {
++        guard case let .number(value) = self else { return nil }
++        return value
++    }
++
++    var intValue: Int? {
++        guard let number = numberValue, number == number.rounded(scale: 0), abs(number) < 1_000_000_000_000 else { return nil }
++        return NSDecimalNumber(decimal: number).intValue
++    }
++
++    /// Parses JSON text. Numbers are read from their text with `Decimal(string:)`.
++    static func parse(_ data: Data) throws -> SettingsAdviceJSON {
++        var parser = SettingsAdviceJSONParser(bytes: Array(data))
++        return try parser.document()
++    }
++
 +    /// For JSONSerialization.
 +    var foundationObject: Any {
 +        switch self {
@@ -855,6 +955,194 @@ index 000000000..55d44bf0f
 +        case let .array(value): return value.map(\.foundationObject)
 +        case let .object(value): return value.mapValues(\.foundationObject)
 +        }
++    }
++}
++
++struct SettingsAdviceJSONParser {
++    enum ParseError: Error { case invalid }
++
++    let bytes: [UInt8]
++    private var index = 0
++    private var depth = 0
++
++    init(bytes: [UInt8]) {
++        self.bytes = bytes
++    }
++
++    mutating func document() throws -> SettingsAdviceJSON {
++        let value = try parseValue()
++        skipWhitespace()
++        guard index == bytes.count else { throw ParseError.invalid }
++        return value
++    }
++
++    private var current: UInt8? { index < bytes.count ? bytes[index] : nil }
++
++    private mutating func skipWhitespace() {
++        while let byte = current, byte == 0x20 || byte == 0x0A || byte == 0x0D || byte == 0x09 { index += 1 }
++    }
++
++    private mutating func expect(_ literal: String) throws {
++        for byte in literal.utf8 {
++            guard current == byte else { throw ParseError.invalid }
++            index += 1
++        }
++    }
++
++    private mutating func parseValue() throws -> SettingsAdviceJSON {
++        skipWhitespace()
++        guard let byte = current else { throw ParseError.invalid }
++        switch byte {
++        case UInt8(ascii: "{"): return try parseObject()
++        case UInt8(ascii: "["): return try parseArray()
++        case UInt8(ascii: "\""): return try .string(parseString())
++        case UInt8(ascii: "t"):
++            try expect("true")
++            return .bool(true)
++        case UInt8(ascii: "f"):
++            try expect("false")
++            return .bool(false)
++        case UInt8(ascii: "n"):
++            try expect("null")
++            return .null
++        default: return try .number(parseNumber())
++        }
++    }
++
++    private mutating func enter() throws {
++        depth += 1
++        guard depth <= 32 else { throw ParseError.invalid }
++    }
++
++    private mutating func parseObject() throws -> SettingsAdviceJSON {
++        try enter()
++        defer { depth -= 1 }
++        index += 1
++        var fields: [String: SettingsAdviceJSON] = [:]
++        skipWhitespace()
++        if current == UInt8(ascii: "}") {
++            index += 1
++            return .object(fields)
++        }
++        while true {
++            skipWhitespace()
++            guard current == UInt8(ascii: "\"") else { throw ParseError.invalid }
++            let key = try parseString()
++            skipWhitespace()
++            try expect(":")
++            guard fields[key] == nil else { throw ParseError.invalid }
++            fields[key] = try parseValue()
++            skipWhitespace()
++            if current == UInt8(ascii: ",") {
++                index += 1
++            } else {
++                try expect("}")
++                return .object(fields)
++            }
++        }
++    }
++
++    private mutating func parseArray() throws -> SettingsAdviceJSON {
++        try enter()
++        defer { depth -= 1 }
++        index += 1
++        var values: [SettingsAdviceJSON] = []
++        skipWhitespace()
++        if current == UInt8(ascii: "]") {
++            index += 1
++            return .array(values)
++        }
++        while true {
++            values.append(try parseValue())
++            skipWhitespace()
++            if current == UInt8(ascii: ",") {
++                index += 1
++            } else {
++                try expect("]")
++                return .array(values)
++            }
++        }
++    }
++
++    private mutating func hexScalar() throws -> UInt32 {
++        guard index + 4 <= bytes.count,
++              let value = UInt32(String(decoding: bytes[index ..< index + 4], as: UTF8.self), radix: 16)
++        else { throw ParseError.invalid }
++        index += 4
++        return value
++    }
++
++    private mutating func parseString() throws -> String {
++        index += 1
++        var utf8: [UInt8] = []
++        while true {
++            guard let byte = current else { throw ParseError.invalid }
++            index += 1
++            switch byte {
++            case UInt8(ascii: "\""):
++                guard let string = String(bytes: utf8, encoding: .utf8) else {
++                    throw ParseError.invalid
++                }
++                return string
++            case UInt8(ascii: "\\"):
++                guard let escaped = current else { throw ParseError.invalid }
++                index += 1
++                var scalar: UInt32
++                switch escaped {
++                case UInt8(ascii: "\""): scalar = 0x22
++                case UInt8(ascii: "\\"): scalar = 0x5C
++                case UInt8(ascii: "/"): scalar = 0x2F
++                case UInt8(ascii: "b"): scalar = 0x08
++                case UInt8(ascii: "f"): scalar = 0x0C
++                case UInt8(ascii: "n"): scalar = 0x0A
++                case UInt8(ascii: "r"): scalar = 0x0D
++                case UInt8(ascii: "t"): scalar = 0x09
++                case UInt8(ascii: "u"):
++                    scalar = try hexScalar()
++                    if (0xD800 ... 0xDBFF).contains(scalar) {
++                        try expect("\\u")
++                        let low = try hexScalar()
++                        guard (0xDC00 ... 0xDFFF).contains(low) else { throw ParseError.invalid }
++                        scalar = 0x10000 + ((scalar - 0xD800) << 10) + (low - 0xDC00)
++                    }
++                default: throw ParseError.invalid
++                }
++                guard scalar != 0, let unicode = Unicode.Scalar(scalar) else { throw ParseError.invalid }
++                utf8.append(contentsOf: Array(String(Character(unicode)).utf8))
++            default:
++                guard byte >= 0x20 else { throw ParseError.invalid }
++                utf8.append(byte)
++            }
++        }
++    }
++
++    private mutating func digits() -> Int {
++        let start = index
++        while let byte = current, byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") { index += 1 }
++        return index - start
++    }
++
++    /// `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`, converted with `Decimal(string:)`.
++    private mutating func parseNumber() throws -> Decimal {
++        let start = index
++        if current == UInt8(ascii: "-") { index += 1 }
++        let integerStart = index
++        guard digits() > 0 else { throw ParseError.invalid }
++        if bytes[integerStart] == UInt8(ascii: "0"), index - integerStart > 1 { throw ParseError.invalid }
++        if current == UInt8(ascii: ".") {
++            index += 1
++            guard digits() > 0 else { throw ParseError.invalid }
++        }
++        if current == UInt8(ascii: "e") || current == UInt8(ascii: "E") {
++            index += 1
++            if current == UInt8(ascii: "+") || current == UInt8(ascii: "-") { index += 1 }
++            guard digits() > 0 else { throw ParseError.invalid }
++        }
++        let text = String(decoding: bytes[start ..< index], as: UTF8.self)
++        guard let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")), value.isFinite else {
++            throw ParseError.invalid
++        }
++        return value
 +    }
 +}
 +
@@ -883,6 +1171,17 @@ index 000000000..55d44bf0f
 +        }
 +    }
 +
++    init(from decoder: Decoder) throws {
++        guard let value = try SettingsAdviceValue(json: SettingsAdviceJSON(from: decoder)) else {
++            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Not a setting value"))
++        }
++        self = value
++    }
++
++    func encode(to encoder: Encoder) throws {
++        try json.encode(to: encoder)
++    }
++
 +    var json: SettingsAdviceJSON {
 +        switch self {
 +        case let .scalar(value):
@@ -909,9 +1208,46 @@ index 000000000..55d44bf0f
 +struct SettingsAdviceChange: Codable, Equatable, Sendable {
 +    let kind: String
 +    let key: String
++    /// The Nightscout store key of the profile, for schedules.
 +    let profile: String?
++    /// `mg/dL` or `mmol`: the unit of the glucose values of a `sens` or `target` schedule.
++    let units: String?
 +    let from: SettingsAdviceJSON
 +    let to: SettingsAdviceJSON
++
++    init(kind: String, key: String, profile: String?, units: String?, from: SettingsAdviceJSON, to: SettingsAdviceJSON) {
++        self.kind = kind
++        self.key = key
++        self.profile = profile
++        self.units = units
++        self.from = from
++        self.to = to
++    }
++
++    init?(json: SettingsAdviceJSON) {
++        guard let kind = json["kind"]?.stringValue, let key = json["key"]?.stringValue,
++              let from = json["from"], let to = json["to"]
++        else { return nil }
++        let profile = json["profile"]
++        let units = json["units"]
++        guard profile == nil || profile == .null || profile?.stringValue != nil,
++              units == nil || units == .null || units?.stringValue != nil
++        else { return nil }
++        self.init(kind: kind, key: key, profile: profile?.stringValue, units: units?.stringValue, from: from, to: to)
++    }
++
++    /// The glucose unit named in `units`, with the names `CompactTherapyProfile` accepts.
++    var glucoseUnits: GlucoseUnits? {
++        guard let units else { return nil }
++        switch units.lowercased() {
++        case "mg/dl",
++             "mgdl": return .mgdL
++        case "mmol",
++             "mmol/l",
++             "mmoll": return .mmolL
++        default: return nil
++        }
++    }
 +}
 +
 +/// A signed advice message (§4) that passed decoding.
@@ -937,6 +1273,30 @@ index 000000000..55d44bf0f
 +
 +    var isWellFormed: Bool {
 +        UUID(uuidString: adviceId) != nil && Self.isValidSource(source) && !approvedBy.isEmpty && approvedBy.count <= 64
++    }
++
++    init?(json: SettingsAdviceJSON) {
++        guard let schemaVersion = json["schemaVersion"]?.intValue,
++              let sid = json["sid"]?.stringValue,
++              let adviceId = json["adviceId"]?.stringValue,
++              let source = json["source"]?.stringValue,
++              let issuedAt = json["issuedAt"]?.numberValue,
++              let expiresAt = json["expiresAt"]?.numberValue,
++              let approvedBy = json["approvedBy"]?.stringValue,
++              let totp = json["totp"]?.stringValue,
++              let baseFingerprint = json["baseFingerprint"]?.stringValue,
++              let change = json["change"].flatMap(SettingsAdviceChange.init(json:))
++        else { return nil }
++        self.schemaVersion = schemaVersion
++        self.sid = sid
++        self.adviceId = adviceId
++        self.source = source
++        self.issuedAt = NSDecimalNumber(decimal: issuedAt).doubleValue
++        self.expiresAt = NSDecimalNumber(decimal: expiresAt).doubleValue
++        self.approvedBy = approvedBy
++        self.totp = totp
++        self.baseFingerprint = baseFingerprint
++        self.change = change
 +    }
 +}
 +
@@ -969,6 +1329,16 @@ index 000000000..55d44bf0f
 +        adviceId = try? container.decodeIfPresent(String.self, forKey: .adviceId)
 +        approvedBy = try? container.decodeIfPresent(String.self, forKey: .approvedBy)
 +        change = try? container.decodeIfPresent(SettingsAdviceChange.self, forKey: .change)
++    }
++
++    init(json: SettingsAdviceJSON) {
++        self.init(
++            schemaVersion: json["schemaVersion"]?.intValue,
++            sid: json["sid"]?.stringValue,
++            adviceId: json["adviceId"]?.stringValue,
++            approvedBy: json["approvedBy"]?.stringValue,
++            change: json["change"].flatMap(SettingsAdviceChange.init(json:))
++        )
 +    }
 +
 +    init(_ message: SettingsAdviceMessage) {
@@ -1156,12 +1526,13 @@ index 000000000..55d44bf0f
 +        case let .success(data): envelope = data
 +        case let .failure(reason): return .dropped(reason.rawValue)
 +        }
-+        guard let header = try? JSONDecoder().decode(SettingsAdviceHeader.self, from: envelope) else {
++        guard let json = try? SettingsAdviceJSON.parse(envelope), case .object = json else {
 +            return .refused(.unsupported, SettingsAdviceHeader())
 +        }
++        let header = SettingsAdviceHeader(json: json)
 +        guard header.schemaVersion == 1 else { return .refused(.unsupported, header) }
 +        guard header.sid?.lowercased() == keys.sid else { return .refused(.sid, header) }
-+        guard let message = try? JSONDecoder().decode(SettingsAdviceMessage.self, from: envelope), message.isWellFormed else {
++        guard let message = SettingsAdviceMessage(json: json), message.isWellFormed else {
 +            return .refused(.unsupported, header)
 +        }
 +
@@ -1192,10 +1563,10 @@ index 000000000..55d44bf0f
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceRules.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceRules.swift
 new file mode 100644
-index 000000000..34074dd38
+index 000000000..32fd4fdd9
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceRules.swift
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,464 @@
 +import Foundation
 +
 +// The rule engine of the settings-advice channel (docs/advice-channel.md §5). It is pure: the caller passes the current
@@ -1265,8 +1636,8 @@ index 000000000..34074dd38
 +    /// The setting may only move toward less insulin.
 +    var decreaseOnly: Bool { self == .maxIOB }
 +
-+    /// The preference keys of the settings fingerprint (§7), in the order of the table.
-+    static let fingerprintPreferenceKeys: [SettingsAdviceKey] = allCases.filter { $0.kind == .preference }
++    /// The preference and pump keys of the settings fingerprint (§7), in the order of the table.
++    static let fingerprintPreferenceKeys: [SettingsAdviceKey] = allCases.filter { $0.kind != .schedule }
 +}
 +
 +/// One block of a schedule: seconds since midnight and one value, or low and high for `target`.
@@ -1290,11 +1661,13 @@ index 000000000..34074dd38
 +    /// `step`.
 +    let allowedValues: [Decimal]?
 +
++    /// Values are rounded to six places: Trio's picker settings are written as float literals, which a Decimal can hold
++    /// with binary artefacts (0.05 as 0.05000000000000000277).
 +    init(min: Decimal, max: Decimal, step: Decimal, allowedValues: [Decimal]? = nil) {
-+        self.min = min
-+        self.max = max
-+        self.step = step
-+        self.allowedValues = allowedValues?.sorted()
++        self.min = min.normalizedForAdvice
++        self.max = max.normalizedForAdvice
++        self.step = step.normalizedForAdvice
++        self.allowedValues = allowedValues?.map(\.normalizedForAdvice).sorted()
 +    }
 +
 +    func contains(_ value: Decimal) -> Bool {
@@ -1305,6 +1678,21 @@ index 000000000..34074dd38
 +        return steps == steps.rounded(scale: 0)
 +    }
 +
++    /// The precision at which `from` is matched against the current value: the step, or the smallest gap between the
++    /// accepted values. Zero: exact.
++    var precision: Decimal {
++        if step > 0 { return step }
++        guard let allowedValues, allowedValues.count > 1 else { return 0 }
++        return zip(allowedValues.dropFirst(), allowedValues).map { $0 - $1 }.filter { $0 > 0 }.min() ?? 0
++    }
++
++    /// Whether `a` and `b` round to the same multiple of `precision`.
++    func sameAtPrecision(_ a: Decimal, _ b: Decimal) -> Bool {
++        let precision = self.precision
++        guard precision > 0 else { return a == b }
++        return (a / precision).rounded(scale: 0) == (b / precision).rounded(scale: 0)
++    }
++
 +    /// The next accepted value above or below `value`.
 +    func neighbor(of value: Decimal, up: Bool) -> Decimal? {
 +        if let allowedValues {
@@ -1312,6 +1700,22 @@ index 000000000..34074dd38
 +        }
 +        guard step > 0 else { return nil }
 +        return up ? value + step : value - step
++    }
++}
++
++extension Decimal {
++    /// Rounded to six places, which every setting fits in, so that binary artefacts of a conversion from `Double` vanish.
++    var normalizedForAdvice: Decimal { rounded(scale: 6) }
++}
++
++extension SettingsAdviceValue {
++    var normalizedForAdvice: SettingsAdviceValue {
++        switch self {
++        case let .scalar(value):
++            return .scalar(value.normalizedForAdvice)
++        case let .schedule(blocks):
++            return .schedule(blocks.map { SettingsAdviceBlock(seconds: $0.seconds, values: $0.values.map(\.normalizedForAdvice)) })
++        }
 +    }
 +}
 +
@@ -1376,13 +1780,22 @@ index 000000000..34074dd38
 +    var now: TimeInterval
 +    /// `weekly` or `guard:<id>`.
 +    var source: String
-+    /// Nil when the advice's value is not a number or a schedule.
++    /// As sent; only a staleness check against `current`, at the setting's precision. Nil when the advice's value is not a
++    /// number or a schedule.
 +    var from: SettingsAdviceValue?
++    /// The value Trio would store (for glucose: mg/dL after the `CompactTherapyProfile` conversion). Direction and limits
++    /// are measured from `current` to it.
 +    var to: SettingsAdviceValue?
 +    /// The active profile, the fingerprint or the pairing does not match the advice.
 +    var contextConflict: Bool = false
 +    /// Required for `insulinPeakTime`.
 +    var peak: SettingsAdvicePeakContext?
++    /// `basal` only: max basal; a block above it is out of bounds.
++    var maxBasal: Decimal?
++    /// `maxBasal` only: the highest basal rate of the active profile; a max basal below it is out of bounds.
++    var highestBasal: Decimal?
++    /// The sent `to` is off the step of the unit it was sent in (mmol/L glucose values).
++    var toOffStep: Bool = false
 +}
 +
 +/// The outcome of a change that passes every rule.
@@ -1392,7 +1805,7 @@ index 000000000..34074dd38
 +    let anchor: SettingsAdviceValue
 +    /// Some value moves toward more insulin; the rate limit for more insulin applies.
 +    let towardMoreInsulin: Bool
-+    /// The signed change of each value in percent, rounded to one decimal.
++    /// The signed change of each value from the current to the stored value, in percent, rounded to one decimal.
 +    let percentChanges: [Decimal]
 +    /// `insulinPeakTime` only: Trio also turns `useCustomPeakTime` on.
 +    let setsCustomPeakTime: Bool
@@ -1428,7 +1841,23 @@ index 000000000..34074dd38
 +        }
 +    }
 +
-+    static func evaluate(_ input: SettingsAdviceRuleInput) -> SettingsAdviceRuleResult {
++    static func evaluate(_ rawInput: SettingsAdviceRuleInput) -> SettingsAdviceRuleResult {
++        var input = rawInput
++        input.current = input.current?.normalizedForAdvice
++        input.anchor = input.anchor?.normalizedForAdvice
++        input.lastApplied = input.lastApplied?.normalizedForAdvice
++        input.from = input.from?.normalizedForAdvice
++        input.to = input.to?.normalizedForAdvice
++        input.maxBasal = input.maxBasal?.normalizedForAdvice
++        input.highestBasal = input.highestBasal?.normalizedForAdvice
++        if let peak = input.peak {
++            input.peak = SettingsAdvicePeakContext(
++                curve: peak.curve,
++                useCustomPeakTime: peak.useCustomPeakTime,
++                rawPeakTime: peak.rawPeakTime.normalizedForAdvice,
++                dynamicISFLogFormula: peak.dynamicISFLogFormula
++            )
++        }
 +        // not_allowed
 +        guard let key = SettingsAdviceKey(rawValue: input.key), key.kind.rawValue == input.kind else {
 +            return .refused(.notAllowed)
@@ -1438,14 +1867,14 @@ index 000000000..34074dd38
 +        }
 +
 +        // conflict
++        let bounds = key == .insulinPeakTime ? input.peak?.bounds : input.bounds
 +        guard !input.contextConflict, let current = input.current, let from = input.from, let to = input.to,
-+              from == current, let values = valuePairs(key: key, from: from, to: to)
++              matches(from, current, bounds: bounds), let values = valuePairs(key: key, from: current, to: to)
 +        else {
 +            return .refused(.conflict)
 +        }
 +        let anchor = effectiveAnchor(current: current, anchor: input.anchor, lastApplied: input.lastApplied)
 +        let anchors = anchorValues(anchor: anchor, current: current, fallback: values.map(\.from))
-+        let bounds = key == .insulinPeakTime ? input.peak?.bounds : input.bounds
 +        var pairs = zip(values, anchors).map { value, anchor in
 +            Pair(from: value.from, to: value.to, moreInsulinWhenUp: key.moreInsulinWhenUp, bounds: bounds, anchor: anchor)
 +        }
@@ -1464,15 +1893,25 @@ index 000000000..34074dd38
 +        }
 +
 +        // out_of_bounds
-+        guard let bounds else { return .refused(.outOfBounds) }
++        guard let bounds, !input.toOffStep else { return .refused(.outOfBounds) }
 +        for pair in pairs where pair.bounds != nil {
 +            guard bounds.contains(pair.to) else { return .refused(.outOfBounds) }
++        }
++        if key == .basal, let maxBasal = input.maxBasal, values.contains(where: { $0.to > maxBasal }) {
++            return .refused(.outOfBounds)
++        }
++        if key == .maxBasal, let highestBasal = input.highestBasal, values.contains(where: { $0.to < highestBasal }) {
++            return .refused(.outOfBounds)
 +        }
 +
 +        // direction
 +        guard values.contains(where: { $0.from != $0.to }) else { return .refused(.direction) }
 +        let towardMoreInsulin = pairs.contains(where: \.towardMoreInsulin)
 +        if towardMoreInsulin, key.decreaseOnly || input.source.hasPrefix("guard:") {
++            return .refused(.direction)
++        }
++        // From zero only less insulin is possible.
++        if pairs.contains(where: { $0.from == 0 && $0.towardMoreInsulin }) {
 +            return .refused(.direction)
 +        }
 +
@@ -1512,6 +1951,24 @@ index 000000000..34074dd38
 +            percentChanges: pairs.filter { $0.bounds != nil }.map(\.percent),
 +            setsCustomPeakTime: setsCustomPeakTime
 +        ))
++    }
++
++    /// Whether `from` and the current value match: the same blocks, and every value the same at the setting's precision.
++    static func matches(_ from: SettingsAdviceValue, _ current: SettingsAdviceValue, bounds: SettingsAdviceBounds?) -> Bool {
++        func same(_ a: Decimal, _ b: Decimal) -> Bool {
++            bounds?.sameAtPrecision(a, b) ?? (a == b)
++        }
++        switch (from, current) {
++        case let (.scalar(a), .scalar(b)):
++            return same(a, b)
++        case let (.schedule(a), .schedule(b)):
++            guard a.count == b.count else { return false }
++            return zip(a, b).allSatisfy { x, y in
++                x.seconds == y.seconds && x.values.count == y.values.count && zip(x.values, y.values).allSatisfy { same($0, $1) }
++            }
++        default:
++            return false
++        }
 +    }
 +
 +    /// The stored anchor, unless the current value differs from both the anchor and the value this channel last applied:
@@ -1576,10 +2033,10 @@ index 000000000..34074dd38
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..30b3fdf83
+index 000000000..95dd415d1
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,549 @@
+@@ -0,0 +1,582 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -1600,6 +2057,9 @@ index 000000000..30b3fdf83
 +    let sid: String?
 +    let result: Result
 +    let key: String?
++    /// For schedules: the profile's store key and the glucose unit as sent.
++    var profile: String? = nil
++    var units: String? = nil
 +    let from: SettingsAdviceJSON?
 +    let to: SettingsAdviceJSON?
 +    let approvedBy: String?
@@ -1627,6 +2087,8 @@ index 000000000..30b3fdf83
 +            "sid": sid ?? NSNull(),
 +            "result": result.rawValue,
 +            "key": key ?? NSNull(),
++            "profile": profile ?? NSNull(),
++            "units": units ?? NSNull(),
 +            "from": from?.foundationObject ?? NSNull(),
 +            "to": to?.foundationObject ?? NSNull(),
 +            "approvedBy": approvedBy ?? NSNull(),
@@ -1871,18 +2333,20 @@ index 000000000..30b3fdf83
 +            notifier?.clearStaged()
 +            throw SettingsAdviceError.refused(reason)
 +        case let .accepted(assessment):
-+            guard let key = SettingsAdviceKey(rawValue: message.change.key),
-+                  let to = SettingsAdviceValue(json: message.change.to),
-+                  let from = SettingsAdviceValue(json: message.change.from)
-+            else { throw SettingsAdviceError.refused(.conflict) }
++            guard let key = SettingsAdviceKey(rawValue: message.change.key) else { throw SettingsAdviceError.refused(.conflict) }
 +            let profileName = key.kind == .schedule ? access.activeProfileName : nil
++            guard let to = SettingsAdviceValue(json: message.change.to),
++                  let previous = access.currentValue(key, profileName: profileName)
++            else { throw SettingsAdviceError.refused(.conflict) }
 +            let peak = key == .insulinPeakTime ? access.peakContext() : nil
++            let units = key.isGlucose ? message.change.glucoseUnits ?? .mgdL : .mgdL
 +            do {
 +                try await access.write(
 +                    key,
 +                    value: to,
 +                    profileName: profileName,
-+                    useCustomPeakTime: assessment.setsCustomPeakTime ? true : nil
++                    useCustomPeakTime: assessment.setsCustomPeakTime ? true : nil,
++                    units: units
 +                )
 +            } catch {
 +                let reason = Self.refusal(for: error)
@@ -1894,16 +2358,18 @@ index 000000000..30b3fdf83
 +            }
 +            let appliedAt = clock()
 +            let storageKey = SettingsAdviceState.storageKey(key, profileName: profileName)
++            // Trio's own values: a glucose schedule sent in mmol/L is stored in mg/dL.
++            let applied = access.currentValue(key, profileName: profileName) ?? to
 +            update {
 +                $0.anchors[storageKey] = assessment.anchor
-+                $0.lastApplied[storageKey] = to
++                $0.lastApplied[storageKey] = applied
 +                $0.lastAppliedAt = appliedAt.timeIntervalSince1970
 +                $0.lastChange = SettingsAdviceLastChange(
 +                    adviceId: message.adviceId,
 +                    key: key,
 +                    profileName: profileName,
-+                    previous: from,
-+                    applied: to,
++                    previous: previous,
++                    applied: applied,
 +                    previousRawPeakTime: peak?.rawPeakTime,
 +                    previousUseCustomPeakTime: peak?.useCustomPeakTime
 +                )
@@ -1941,7 +2407,7 @@ index 000000000..30b3fdf83
 +    /// The last applied change, when its value is still the current one.
 +    @MainActor var revertibleChange: SettingsAdviceLastChange? {
 +        guard let change = state.lastChange,
-+              access.currentValue(change.key, profileName: change.profileName) == change.applied
++              access.currentValue(change.key, profileName: change.profileName)?.normalizedForAdvice == change.applied.normalizedForAdvice
 +        else { return nil }
 +        return change
 +    }
@@ -1959,7 +2425,8 @@ index 000000000..30b3fdf83
 +            change.key,
 +            value: value,
 +            profileName: change.profileName,
-+            useCustomPeakTime: change.previousUseCustomPeakTime
++            useCustomPeakTime: change.previousUseCustomPeakTime,
++            units: .mgdL
 +        )
 +        let storageKey = SettingsAdviceState.storageKey(change.key, profileName: change.profileName)
 +        update {
@@ -1969,9 +2436,10 @@ index 000000000..30b3fdf83
 +        post(
 +            .reverted,
 +            adviceId: change.adviceId,
-+            key: change.key.rawValue,
-+            from: change.applied.json,
-+            to: change.previous.json
++            key: change.key,
++            profileName: change.profileName,
++            from: change.applied,
++            to: change.previous
 +        )
 +    }
 +
@@ -2002,6 +2470,8 @@ index 000000000..30b3fdf83
 +        fresh.pairedAt = now
 +        fresh.anchors = anchors
 +        fresh.pendingRestores = state.pendingRestores
++        // The rate limit counts across re-pairings.
++        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
 +        notifier?.clearStaged()
 +        isPaired = true
@@ -2022,16 +2492,16 @@ index 000000000..30b3fdf83
 +        }
 +        for (storageKey, applied) in state.lastApplied.sorted(by: { $0.key < $1.key }) {
 +            guard let parsed = SettingsAdviceState.parseStorageKey(storageKey),
-+                  let anchor = state.anchors[storageKey], anchor != applied,
-+                  access.currentValue(parsed.key, profileName: parsed.profileName) == applied
++                  let anchor = state.anchors[storageKey], anchor.normalizedForAdvice != applied.normalizedForAdvice,
++                  access.currentValue(parsed.key, profileName: parsed.profileName)?.normalizedForAdvice == applied.normalizedForAdvice
 +            else { continue }
 +            let key = parsed.key
 +            let profileName = parsed.profileName
 +            let restoreId = UUID().uuidString.lowercased()
 +            if key != .insulinPeakTime, !Self.movesTowardMoreInsulin(key: key, from: applied, to: anchor) {
 +                do {
-+                    try await access.write(key, value: anchor, profileName: profileName, useCustomPeakTime: nil)
-+                    post(.reverted, adviceId: restoreId, sid: sid, key: key.rawValue, from: applied.json, to: anchor.json)
++                    try await access.write(key, value: anchor, profileName: profileName, useCustomPeakTime: nil, units: .mgdL)
++                    post(.reverted, adviceId: restoreId, sid: sid, key: key, profileName: profileName, from: applied, to: anchor)
 +                    continue
 +                } catch {
 +                    warning(.remote, "Settings advice: restoring \(key.rawValue) failed, waiting for Apply", error: error)
@@ -2042,6 +2512,7 @@ index 000000000..30b3fdf83
 +        keyStore.delete()
 +        var fresh = SettingsAdviceState()
 +        fresh.pendingRestores = pending
++        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
 +        notifier?.clearStaged()
 +        isPaired = false
@@ -2070,7 +2541,7 @@ index 000000000..30b3fdf83
 +        guard let restore = state.pendingRestores.first(where: { $0.id == id }) else {
 +            throw SettingsAdviceError.nothingToApply
 +        }
-+        guard access.currentValue(restore.key, profileName: restore.profileName) == restore.from else {
++        guard access.currentValue(restore.key, profileName: restore.profileName)?.normalizedForAdvice == restore.from.normalizedForAdvice else {
 +            update { $0.pendingRestores.removeAll { $0.id == id } }
 +            throw SettingsAdviceError.refused(.conflict)
 +        }
@@ -2078,9 +2549,22 @@ index 000000000..30b3fdf83
 +        if restore.key == .insulinPeakTime, case let .scalar(value) = restore.to {
 +            useCustomPeakTime = value != access.peakContext().defaultPeak
 +        }
-+        try await access.write(restore.key, value: restore.to, profileName: restore.profileName, useCustomPeakTime: useCustomPeakTime)
++        try await access.write(
++            restore.key,
++            value: restore.to,
++            profileName: restore.profileName,
++            useCustomPeakTime: useCustomPeakTime,
++            units: .mgdL
++        )
 +        update { $0.pendingRestores.removeAll { $0.id == id } }
-+        post(.reverted, adviceId: id, key: restore.key.rawValue, from: restore.from.json, to: restore.to.json)
++        post(
++            .reverted,
++            adviceId: id,
++            key: restore.key,
++            profileName: restore.profileName,
++            from: restore.from,
++            to: restore.to
++        )
 +    }
 +
 +    @MainActor func discardRestore(id: String) {
@@ -2095,11 +2579,14 @@ index 000000000..30b3fdf83
 +        reason: SettingsAdviceRefusal? = nil,
 +        at date: Date? = nil
 +    ) {
++        let isSchedule = header.change?.kind == SettingsAdviceKind.schedule.rawValue
 +        notes.post(SettingsAdviceNote(
 +            adviceId: header.adviceId ?? "unknown",
 +            sid: header.sid ?? state.sid,
 +            result: result,
 +            key: header.change?.key,
++            profile: isSchedule ? header.change?.profile : nil,
++            units: isSchedule ? header.change?.units : nil,
 +            from: header.change?.from,
 +            to: header.change?.to,
 +            approvedBy: header.approvedBy,
@@ -2112,17 +2599,20 @@ index 000000000..30b3fdf83
 +        _ result: SettingsAdviceNote.Result,
 +        adviceId: String,
 +        sid: String? = nil,
-+        key: String,
-+        from: SettingsAdviceJSON,
-+        to: SettingsAdviceJSON
++        key: SettingsAdviceKey,
++        profileName: String?,
++        from: SettingsAdviceValue,
++        to: SettingsAdviceValue
 +    ) {
 +        notes.post(SettingsAdviceNote(
 +            adviceId: adviceId,
 +            sid: sid ?? state.sid,
 +            result: result,
-+            key: key,
-+            from: from,
-+            to: to,
++            key: key.rawValue,
++            profile: key.kind == .schedule ? profileName.map { access.storeKey(forProfileName: $0) } : nil,
++            units: key.kind == .schedule ? "mg/dL" : nil,
++            from: from.json,
++            to: to.json,
 +            approvedBy: nil,
 +            reason: nil,
 +            createdAt: clock()
@@ -2288,10 +2778,10 @@ index 000000000..670a7ebfe
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceReceiptTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceReceiptTests.swift
 new file mode 100644
-index 000000000..042700dab
+index 000000000..1a8cb7e3a
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceReceiptTests.swift
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,214 @@
 +import CryptoKit
 +import Foundation
 +import Testing
@@ -2469,6 +2959,24 @@ index 000000000..042700dab
 +        #expect(reason(check(try sender.seal(fields), ledger: &ledger)) == .time)
 +    }
 +
++    // MARK: JSON
++
++    @Test("Numbers are read from their text without losing precision") func jsonNumbers() throws {
++        let json = try SettingsAdviceJSON.parse(Data(#"{"a":1.1,"b":[0.1,2.675,-3e-2,1E2],"c":"x\u00e9\"","d":true,"e":null}"#.utf8))
++        #expect(json["a"] == .number(Decimal(string: "1.1")!))
++        #expect(json["b"] == .array([
++            .number(Decimal(string: "0.1")!), .number(Decimal(string: "2.675")!), .number(Decimal(string: "-0.03")!), .number(100)
++        ]))
++        #expect(json["c"] == .string("xé\""))
++        #expect(json["d"] == .bool(true))
++        #expect(json["e"] == .null)
++    }
++
++    @Test("Malformed JSON is refused", arguments: [#"{"a":01}"#, #"{"a":1.}"#, #"{"a":1} x"#, #"[1,]"#, #"{"a":1,"a":2}"#, #"{"a":"\x"}"#])
++    func jsonMalformed(text: String) {
++        #expect(throws: (any Error).self) { try SettingsAdviceJSON.parse(Data(text.utf8)) }
++    }
++
 +    // MARK: Pairing code
 +
 +    @Test("A pairing link is read, and wrong fields are refused") func pairingCode() throws {
@@ -2490,10 +2998,10 @@ index 000000000..042700dab
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..fb0eed30e
+index 000000000..18ef5c116
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,405 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -2746,6 +3254,84 @@ index 000000000..fb0eed30e
 +        #expect(access.peak.rawPeakTime == 70)
 +    }
 +
++    @Test("A glucose schedule in mmol/L is matched as sent and measured as stored in mg/dL") func mmolSchedule() async throws {
++        access.profileUploadUnits = .mmolL
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "schedule", "key": "sens", "profile": "default", "units": "mmol",
++            "from": [[0, TestAdviceSender.number("5.0")]], "to": [[0, TestAdviceSender.number("5.5")]]
++        ]))
++        #expect(notes.results == ["staged"])
++        #expect(notes.notes.first?.profile == "default")
++        #expect(notes.notes.first?.units == "mmol")
++        try await service.apply()
++        #expect(access.writes.first?.units == .mmolL)
++        #expect(access.writes.first?.value == .schedule([SettingsAdviceBlock(seconds: 0, values: [Decimal(string: "5.5")!])]))
++        #expect(service.state.lastApplied["sens@Default"] == .schedule([SettingsAdviceBlock(seconds: 0, values: [99])]))
++        #expect(service.state.lastChange?.previous == .schedule([SettingsAdviceBlock(seconds: 0, values: [90])]))
++    }
++
++    @Test("mmol/L rounding cannot turn a reduction into an increase") func mmolRounding() async throws {
++        // 36 mg/dL shows as 2.0 mmol/L; 1.8 mmol/L is stored as 32 mg/dL: -11.1%, more insulin, over 10%.
++        access.profileUploadUnits = .mmolL
++        access.schedules["Default"]?[.sens] = .schedule([SettingsAdviceBlock(seconds: 0, values: [36])])
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "schedule", "key": "sens", "profile": "default", "units": "mmol",
++            "from": [[0, TestAdviceSender.number("2.0")]], "to": [[0, TestAdviceSender.number("1.8")]]
++        ]))
++        #expect(notes.notes.map(\.reason) == [.limit])
++    }
++
++    @Test("Glucose units other than the upload's are a conflict") func unitsMismatch() async throws {
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "schedule", "key": "sens", "profile": "default", "units": "mmol",
++            "from": [[0, TestAdviceSender.number("5.0")]], "to": [[0, TestAdviceSender.number("5.5")]]
++        ]))
++        #expect(notes.notes.map(\.reason) == [.conflict])
++    }
++
++    @Test("A glucose schedule without units is unsupported") func glucoseWithoutUnits() async throws {
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "schedule", "key": "sens", "profile": "default",
++            "from": [[0, 90]], "to": [[0, 95]]
++        ]))
++        #expect(notes.notes.map(\.reason) == [.unsupported])
++    }
++
++    @Test("The rate limit counts across re-pairings") func rateAcrossPairings() async throws {
++        try await push(sender.fields(issuedAt: now))
++        try await service.apply()
++        let code = try #require(SettingsAdvicePairingCode.parse(sender.pairingLink()))
++        try await service.pair(with: code)
++        clock.now = clock.now.addingTimeInterval(2 * 86400)
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "preference", "key": "autosens_max", "from": TestAdviceSender.number("1.1"),
++            "to": TestAdviceSender.number("1.15")
++        ]))
++        #expect(notes.notes.last?.reason == .rate)
++    }
++
++    @Test("Max basal below the active profile's highest basal is out of bounds") func maxBasalBelowBasal() async throws {
++        access.schedules["Default"]?[.basal] = .schedule([SettingsAdviceBlock(seconds: 0, values: [Decimal(string: "2.8")!])])
++        access.fingerprints = [FakeSettingsAdviceAccess.fingerprint]
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "pump", "key": "maxBasal", "from": 3, "to": TestAdviceSender.number("2.5")
++        ]))
++        #expect(notes.notes.map(\.reason) == [.outOfBounds])
++    }
++
++    @Test("Notes carry profile and units only for schedules") func noteFields() async throws {
++        try await push(sender.fields(issuedAt: now))
++        let formatter = ISO8601DateFormatter()
++        let treatment = try #require(notes.notes.first?.treatment(formatter: formatter))
++        #expect(treatment["enteredBy"] as? String == "trio-advice")
++        #expect(treatment["eventType"] as? String == "Note")
++        let advice = try #require(treatment["trioAdvice"] as? [String: Any])
++        #expect(advice["profile"] is NSNull)
++        #expect(advice["units"] is NSNull)
++        #expect(advice["result"] as? String == "staged")
++        #expect(JSONSerialization.isValidJSONObject(treatment))
++    }
++
 +    // MARK: Back to previous
 +
 +    @Test("Back to previous restores the old value and keeps the rate clock") func backToPrevious() async throws {
@@ -2823,10 +3409,10 @@ index 000000000..fb0eed30e
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
 new file mode 100644
-index 000000000..e5b8edd6f
+index 000000000..aa3c10a89
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,210 @@
 +import CryptoKit
 +import Foundation
 +@testable import Trio
@@ -2950,14 +3536,21 @@ index 000000000..e5b8edd6f
 +        "Default": [.basal: .schedule([
 +            SettingsAdviceBlock(seconds: 0, values: [TestAdviceSender.number("0.8").decimalValue]),
 +            SettingsAdviceBlock(seconds: 28800, values: [TestAdviceSender.number("0.9").decimalValue])
-+        ])],
++        ]), .sens: .schedule([SettingsAdviceBlock(seconds: 0, values: [90])])],
 +        "Sport": [.basal: .schedule([SettingsAdviceBlock(seconds: 0, values: [TestAdviceSender.number("0.6").decimalValue])])]
 +    ]
 +    var peak = SettingsAdvicePeakContext(curve: .rapidActing, useCustomPeakTime: false, rawPeakTime: 75, dynamicISFLogFormula: false)
 +    var fingerprints: Set<String> = [FakeSettingsAdviceAccess.fingerprint]
 +    var nightscoutURL: URL? = URL(string: "https://ns.example.org")
++    var profileUploadUnits = GlucoseUnits.mgdL
 +    var writeError: Error?
-+    private(set) var writes: [(key: SettingsAdviceKey, value: SettingsAdviceValue, profileName: String?, custom: Bool?)] = []
++    private(set) var writes: [(
++        key: SettingsAdviceKey,
++        value: SettingsAdviceValue,
++        profileName: String?,
++        custom: Bool?,
++        units: GlucoseUnits
++    )] = []
 +
 +    func profileName(forStoreKey storeKey: String) -> String? {
 +        if storeKey == "default" { return "Default" }
@@ -2965,6 +3558,8 @@ index 000000000..e5b8edd6f
 +    }
 +
 +    func profileNames() -> [String] { schedules.keys.sorted() }
++
++    func storeKey(forProfileName name: String) -> String { name == "Default" ? "default" : name }
 +
 +    func currentValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue? {
 +        if key.kind == .schedule { return schedules[profileName ?? ""]?[key] }
@@ -2980,6 +3575,7 @@ index 000000000..e5b8edd6f
 +        case .maxIOB: return SettingsAdviceBounds(min: 0, max: 30, step: 1)
 +        case .maxSMBBasalMinutes: return SettingsAdviceBounds(min: 15, max: 180, step: 5)
 +        case .maxBasal: return SettingsAdviceBounds(min: 0.5, max: 30, step: 0.5)
++        case .sens: return SettingsAdviceBounds(min: 9, max: 540, step: 1)
 +        case .insulinPeakTime: return peak.bounds
 +        default: return nil
 +        }
@@ -2989,11 +3585,21 @@ index 000000000..e5b8edd6f
 +
 +    func settingsFingerprints() -> Set<String> { fingerprints }
 +
-+    func write(_ key: SettingsAdviceKey, value: SettingsAdviceValue, profileName: String?, useCustomPeakTime: Bool?) async throws {
++    func write(
++        _ key: SettingsAdviceKey,
++        value: SettingsAdviceValue,
++        profileName: String?,
++        useCustomPeakTime: Bool?,
++        units: GlucoseUnits
++    ) async throws {
 +        if let writeError { throw writeError }
-+        writes.append((key, value, profileName, useCustomPeakTime))
++        writes.append((key, value, profileName, useCustomPeakTime, units))
 +        if key.kind == .schedule {
-+            schedules[profileName ?? "", default: [:]][key] = value
++            var stored = value
++            if key.isGlucose, units == .mmolL, case let .schedule(blocks) = value {
++                stored = .schedule(blocks.map { SettingsAdviceBlock(seconds: $0.seconds, values: $0.values.map(\.asMgdL)) })
++            }
++            schedules[profileName ?? "", default: [:]][key] = stored
 +        } else if key == .insulinPeakTime, case let .scalar(number) = value {
 +            peak = SettingsAdvicePeakContext(
 +                curve: peak.curve,
@@ -3019,10 +3625,10 @@ index 000000000..e5b8edd6f
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
 new file mode 100644
-index 000000000..c2cbbb034
+index 000000000..707d90496
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
-@@ -0,0 +1,353 @@
+@@ -0,0 +1,408 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3046,10 +3652,15 @@ index 000000000..c2cbbb034
 +        let max: Decimal?
 +        let step: Decimal?
 +        let curve: String?
++        /// sens/target: the upload's unit, which `change.units` must equal.
++        let units: String?
++        let maxBasal: Decimal?
++        let highestBasal: Decimal?
 +    }
 +
 +    struct Change: Decodable {
 +        let profile: String?
++        let units: String?
 +        let from: SettingsAdviceJSON
 +        let to: SettingsAdviceJSON
 +    }
@@ -3115,7 +3726,11 @@ index 000000000..c2cbbb034
 +            source: source,
 +            from: SettingsAdviceValue(json: change.from),
 +            to: SettingsAdviceValue(json: change.to),
-+            peak: peak
++            // The vector's values are in the upload's unit; a change in another unit is a conflict.
++            contextConflict: setting.units != nil && setting.units?.lowercased() != change.units?.lowercased(),
++            peak: peak,
++            maxBasal: setting.maxBasal,
++            highestBasal: setting.highestBasal
 +        )
 +    }
 +
@@ -3140,10 +3755,10 @@ index 000000000..c2cbbb034
 +}
 +
 +@Suite("Settings advice: shared vectors") struct SettingsAdviceVectorTests {
-+    @Test("The vector file has 31 vectors with unique ids") func vectorCount() throws {
++    @Test("The vector file has 41 vectors with unique ids") func vectorCount() throws {
 +        let file = try SettingsAdviceVectorFile.load()
 +        #expect(file.schemaVersion == 1)
-+        #expect(file.vectors.count == 31)
++        #expect(file.vectors.count == 41)
 +        #expect(Set(file.vectors.map(\.id)).count == file.vectors.count)
 +    }
 +
@@ -3248,11 +3863,12 @@ index 000000000..c2cbbb034
 +    }
 +
 +    @Test("The settings fingerprint follows §7") func fingerprint() {
-+        let part = SettingsAdviceFingerprint.preferencesPart { _ in Decimal(string: "1.25")! }
-+        #expect(part == [
++        let part = SettingsAdviceFingerprint.preferencesPart(useCustomPeakTime: true) { _ in Decimal(string: "1.25")! }
++        #expect(part == ([
 +            "autosens_max", "autosens_min", "adjustmentFactor", "adjustmentFactorSigmoid", "insulinPeakTime",
-+            "maxSMBBasalMinutes", "maxUAMSMBBasalMinutes", "smb_delivery_ratio", "max_iob"
-+        ].map { "\($0)=1.250" }.joined(separator: ";"))
++            "maxSMBBasalMinutes", "maxUAMSMBBasalMinutes", "smb_delivery_ratio", "max_iob", "maxBasal"
++        ].map { "\($0)=1.250" } + ["useCustomPeakTime=1"]).joined(separator: ";"))
++        #expect(SettingsAdviceFingerprint.preferencesPart(useCustomPeakTime: false) { _ in 0 }.hasSuffix(";maxBasal=0.000;useCustomPeakTime=0"))
 +        #expect(SettingsAdviceFingerprint.fingerprint(profilePart: "a", preferencesPart: "b") == "0eab8a0a3380abf4")
 +        let profile = TrioTherapyProfile(
 +            name: "Default",
@@ -3261,9 +3877,15 @@ index 000000000..c2cbbb034
 +            sensitivity: [TherapyScheduleEntry(seconds: 0, value: 90)],
 +            target: [TherapyTargetEntry(seconds: 0, low: 100, high: 100)]
 +        )
-+        let fingerprints = SettingsAdviceFingerprint.fingerprints(profile: profile, preferences: Preferences())
++        var preferences = Preferences()
++        preferences.insulinPeakTime = 62
++        let fingerprints = SettingsAdviceFingerprint.fingerprints(profile: profile, preferences: preferences, maxBasal: 3)
 +        #expect(fingerprints.count == 2)
-+        let prefs = SettingsAdviceFingerprint.preferencesPart { $0.preferenceKeyPath.map { Preferences()[keyPath: $0] } ?? 0 }
++        let prefs = SettingsAdviceFingerprint.preferencesPart(useCustomPeakTime: false) { key in
++            key == .maxBasal ? 3 : key.preferenceKeyPath.map { preferences[keyPath: $0] } ?? 0
++        }
++        // The stored peak, also while the custom peak is off.
++        #expect(prefs.contains("insulinPeakTime=62.000;"))
 +        #expect(fingerprints.contains(SettingsAdviceFingerprint.fingerprint(
 +            profilePart: profile.fingerprintCanonicalString(units: .mgdL),
 +            preferencesPart: prefs
@@ -3275,9 +3897,48 @@ index 000000000..c2cbbb034
 +        #expect(refusal(SettingsAdviceRules.evaluate(input(key: .autosensMax, bounds: bounds, current: 2, to: 2))) == .direction)
 +    }
 +
-+    @Test("From zero only less insulin is possible") func fromZero() {
++    @Test("From zero toward more insulin is refused with direction") func fromZero() {
 +        let bounds = SettingsAdviceBounds(min: 0, max: 30, step: 1)
-+        #expect(refusal(SettingsAdviceRules.evaluate(input(key: .maxBasal, bounds: bounds, current: 0, to: 1))) == .limit)
++        #expect(refusal(SettingsAdviceRules.evaluate(input(key: .maxBasal, bounds: bounds, current: 0, to: 1))) == .direction)
++    }
++
++    @Test("from matches the current value at the setting's step") func fromPrecision() {
++        let bounds = SettingsAdviceBounds(min: 0.5, max: 2.5, step: 0.05)
++        var close = input(key: .autosensMax, bounds: bounds, current: Decimal(string: "1.2")!, to: Decimal(string: "1.1")!)
++        close.from = .scalar(Decimal(string: "1.2004")!)
++        #expect(refusal(SettingsAdviceRules.evaluate(close)) == nil)
++        close.from = .scalar(Decimal(string: "1.25")!)
++        #expect(refusal(SettingsAdviceRules.evaluate(close)) == .conflict)
++        // Pump rates: the smallest gap between the rates is the precision.
++        let rates = SettingsAdviceBounds(min: 0.05, max: 2, step: 0, allowedValues: ["0.05", "0.1", "0.15", "0.2"].map { Decimal(string: $0)! })
++        #expect(rates.precision == Decimal(string: "0.05")!)
++        #expect(rates.sameAtPrecision(Decimal(string: "0.1")!, Decimal(string: "0.11")!))
++        #expect(!rates.sameAtPrecision(Decimal(string: "0.1")!, Decimal(string: "0.15")!))
++    }
++
++    @Test("Max basal below the profile's highest basal, or basal above max basal, is out of bounds") func basalVsMaxBasal() {
++        var maxBasal = input(key: .maxBasal, bounds: SettingsAdviceBounds(min: 0.5, max: 30, step: 0.5), current: 3, to: Decimal(string: "2.5")!)
++        maxBasal.highestBasal = Decimal(string: "2.6")!
++        #expect(refusal(SettingsAdviceRules.evaluate(maxBasal)) == .outOfBounds)
++        maxBasal.highestBasal = Decimal(string: "2.5")!
++        #expect(refusal(SettingsAdviceRules.evaluate(maxBasal)) == nil)
++
++        func basal(_ value: Decimal) -> SettingsAdviceValue { .schedule([SettingsAdviceBlock(seconds: 0, values: [value])]) }
++        var block = SettingsAdviceRuleInput(
++            key: "basal",
++            kind: "schedule",
++            bounds: SettingsAdviceBounds(min: 0.05, max: 10, step: 0.05),
++            current: basal(1),
++            anchor: basal(1),
++            now: 1_800_000_000,
++            source: "weekly",
++            from: basal(1),
++            to: basal(Decimal(string: "1.05")!),
++            maxBasal: 1
++        )
++        #expect(refusal(SettingsAdviceRules.evaluate(block)) == .outOfBounds)
++        block.maxBasal = Decimal(string: "1.05")!
++        #expect(refusal(SettingsAdviceRules.evaluate(block)) == nil)
 +    }
 +
 +    @Test("A key outside the allowlist or under another kind is not allowed") func kindMismatch() {
@@ -3378,22 +4039,23 @@ index 000000000..c2cbbb034
 +}
 diff --git a/TrioTests/SettingsAdviceTests/advice-vectors.json b/TrioTests/SettingsAdviceTests/advice-vectors.json
 new file mode 100644
-index 000000000..f4ba0e105
+index 000000000..199bc7de1
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/advice-vectors.json
-@@ -0,0 +1,1074 @@
+@@ -0,0 +1,1451 @@
 +{
 + "schemaVersion": 1,
-+ "about": "Test vectors for docs/advice-channel.md \u00a75 (the rule engine). Both Trio's patch 0005 and the watcher run every vector. Receipt-only checks (decryption, signature, sid, issuedAt, TOTP, adviceId replay) are not covered here.",
++ "about": "Test vectors for docs/advice-channel.md §5 (the rule engine). Both Trio's patch 0005 and the watcher run every vector. Receipt-only checks (decryption, signature, sid, issuedAt, TOTP, adviceId replay) are not covered here.",
 + "fields": {
-+  "setting": "key, kind (preference|schedule|pump) and the bounds/step the build reports; insulinPeakTime also carries curve",
++  "setting": "key, kind (preference|schedule|pump) and the bounds/step the build reports; insulinPeakTime also carries curve; sens/target may carry units (the upload's unit, must equal change.units); basal may carry maxBasal (no block above it); maxBasal may carry highestBasal (the active profile's highest basal rate, not below it)",
 +  "current": "value now (effective peak for insulinPeakTime)",
 +  "anchor": "stored anchor",
 +  "lastApplied": "value this channel last applied, or null",
 +  "lastAppliedAt": "Unix s of the last change applied through the channel, any direction",
 +  "now": "Unix s",
 +  "source": "weekly or guard:<id>",
-+  "expect": "result staged, or refused with reason; apply = the stored values when they differ from change.to"
++  "expect": "result staged, or refused with reason; apply = the stored values when they differ from change.to",
++  "change": "from/to as sent; matching from against current is at the setting's step precision; schedules carry profile, glucose schedules units"
 + },
 + "checkOrder": [
 +  "not_allowed",
@@ -4453,16 +5115,391 @@ index 000000000..f4ba0e105
 +   "expect": {
 +    "result": "staged"
 +   }
++  },
++  {
++   "id": "from-step-match",
++   "desc": "from 2.01 and current 2.0 round to the same multiple of the 0.05 step",
++   "setting": {
++    "key": "autosens_max",
++    "kind": "preference",
++    "min": 0.5,
++    "max": 2.5,
++    "step": 0.05
++   },
++   "current": 2.0,
++   "anchor": 2.0,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 2.01,
++    "to": 1.9
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "from-step-mismatch",
++   "desc": "from 2.03 rounds to 2.05, current 2.0 does not",
++   "setting": {
++    "key": "autosens_max",
++    "kind": "preference",
++    "min": 0.5,
++    "max": 2.5,
++    "step": 0.05
++   },
++   "current": 2.0,
++   "anchor": 2.0,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 2.03,
++    "to": 1.95
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "conflict"
++   }
++  },
++  {
++   "id": "isf-mmol-less",
++   "desc": "ISF in mmol/L as uploaded, +10% (less insulin), percentage on the values as sent",
++   "setting": {
++    "key": "sens",
++    "kind": "schedule",
++    "min": 0.5,
++    "max": 29.9,
++    "step": 0.1,
++    "units": "mmol"
++   },
++   "current": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "units": "mmol",
++    "from": [
++     [
++      0,
++      4.0
++     ]
++    ],
++    "to": [
++     [
++      0,
++      4.4
++     ]
++    ]
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "isf-mmol-display-precision",
++   "desc": "from matches at mmol/L display precision (4.04 ~ 4.0)",
++   "setting": {
++    "key": "sens",
++    "kind": "schedule",
++    "min": 0.5,
++    "max": 29.9,
++    "step": 0.1,
++    "units": "mmol"
++   },
++   "current": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "units": "mmol",
++    "from": [
++     [
++      0,
++      4.04
++     ]
++    ],
++    "to": [
++     [
++      0,
++      4.4
++     ]
++    ]
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "isf-units-mismatch",
++   "desc": "change.units differs from the upload's unit",
++   "setting": {
++    "key": "sens",
++    "kind": "schedule",
++    "min": 0.5,
++    "max": 29.9,
++    "step": 0.1,
++    "units": "mmol"
++   },
++   "current": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     4.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "units": "mg/dL",
++    "from": [
++     [
++      0,
++      4.0
++     ]
++    ],
++    "to": [
++     [
++      0,
++      4.4
++     ]
++    ]
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "conflict"
++   }
++  },
++  {
++   "id": "maxbasal-below-highest-basal",
++   "desc": "max basal may not go below the highest basal rate",
++   "setting": {
++    "key": "maxBasal",
++    "kind": "pump",
++    "min": 0,
++    "max": 30,
++    "step": 0.05,
++    "highestBasal": 2.8
++   },
++   "current": 3.0,
++   "anchor": 3.0,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 3.0,
++    "to": 2.7
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "out_of_bounds"
++   }
++  },
++  {
++   "id": "basal-above-maxbasal",
++   "desc": "a basal block may not go above max basal",
++   "setting": {
++    "key": "basal",
++    "kind": "schedule",
++    "min": 0,
++    "max": 10,
++    "step": 0.05,
++    "maxBasal": 1.0
++   },
++   "current": [
++    [
++     0,
++     1.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     1.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "from": [
++     [
++      0,
++      1.0
++     ]
++    ],
++    "to": [
++     [
++      0,
++      1.05
++     ]
++    ]
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "out_of_bounds"
++   }
++  },
++  {
++   "id": "from-zero-more",
++   "desc": "from = 0 toward more insulin is refused as direction",
++   "setting": {
++    "key": "basal",
++    "kind": "schedule",
++    "min": 0,
++    "max": 10,
++    "step": 0.05
++   },
++   "current": [
++    [
++     0,
++     0
++    ],
++    [
++     21600,
++     1.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     0
++    ],
++    [
++     21600,
++     1.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "from": [
++     [
++      0,
++      0
++     ],
++     [
++      21600,
++      1.0
++     ]
++    ],
++    "to": [
++     [
++      0,
++      0.05
++     ],
++     [
++      21600,
++      1.0
++     ]
++    ]
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "direction"
++   }
++  },
++  {
++   "id": "from-step-no-extra-allowance",
++   "desc": "from 77.4 matches current 75 at step 5, but 75 to 85 is +13.3%: the limit is measured from the current value too",
++   "setting": {
++    "key": "maxSMBBasalMinutes",
++    "kind": "preference",
++    "min": 15,
++    "max": 180,
++    "step": 5
++   },
++   "current": 75,
++   "anchor": 75,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 77.4,
++    "to": 85
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "limit"
++   }
++  },
++  {
++   "id": "direction-from-current",
++   "desc": "from 5.4 matches an off-grid current 4.6 at step 1, but 4.6 to 5 is up: max_iob is down only",
++   "setting": {
++    "key": "max_iob",
++    "kind": "preference",
++    "min": 0,
++    "max": 30,
++    "step": 1
++   },
++   "current": 4.6,
++   "anchor": 4.6,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 5.4,
++    "to": 5
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "direction"
++   }
 +  }
 + ]
 +}
-\ No newline at end of file
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..a7c2516da
+index 000000000..70e29552e
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,286 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -4570,25 +5607,43 @@ index 000000000..a7c2516da
 +| `baseFingerprint` | string | §7. Must match Trio's current settings (`conflict`). |
 +| `change` | object | Exactly one setting: see below. |
 +
-+A message that is signed but cannot be decoded is `unsupported`. The `change` object:
++A message that is signed but cannot be decoded is `unsupported`. Trio reads every number from the JSON text with
++`Decimal(string:)`, never through `Double`, so no precision is lost before a comparison. The `change` object:
 +
 +```json
 +{ "kind": "preference", "key": "autosens_max", "from": 1.2, "to": 1.1 }
-+{ "kind": "schedule", "key": "basal", "profile": "default",
++{ "kind": "schedule", "key": "basal", "profile": "default", "units": "mg/dL",
 +  "from": [[0, 0.8], [28800, 0.9]], "to": [[0, 0.75], [28800, 0.85]] }
 +```
 +
-+- **Preferences.** `from` must equal Trio's current value exactly (`conflict`).
++- **Matching `from`.** `from` matches when it and Trio's current value round to the same multiple of the setting's
++  step: the picker step, for basal the smallest gap between the pump's rates, for glucose the display precision of the
++  unit (mg/dL whole numbers, mmol/L one decimal). Otherwise `conflict`. `from` is only this staleness check: the
++  limits are measured from Trio's stored value (§5).
 +- **Schedules.** `[seconds since midnight, value]` blocks of the therapy profile named by its Nightscout store key in
-+  `change.profile` (`default` is the Default profile). It must be the active profile at receipt and at Apply
-+  (`conflict`). Glucose values are in mg/dL. `to` must have the same block start times as `from`, and `from` must equal
-+  the profile (`conflict`). For `target`, each block is `[seconds, low, high]` with low = high.
++  `change.profile` (`default` is the Default profile), the same name the remote `save_profile` command uses. It must be
++  the active profile at receipt and at Apply (`conflict`). `to` must have the same block start times as `from`
++  (`conflict`). For `target`, each block is `[seconds, low, high]` with low = high.
++- **Glucose units.** The glucose values of `sens` and `target` are sent in the unit of Trio's profile upload, named in
++  `change.units` (`mg/dL` or `mmol`; missing or unknown is `unsupported`, a unit other than the upload's is
++  `conflict`). Trio matches `from` against its values shown in that unit and converts `to` with the
++  `CompactTherapyProfile` rule of the remote `save_profile` command: a value equal to the original at mmol/L display
++  precision keeps the original mg/dL value, any other mmol/L value is converted to whole mg/dL. A mmol/L value off the
++  0.1 grid is `out_of_bounds`.
 +
 +## 5. Allowlist, direction and limits
 +
 +**Absolute bounds** are those of the running build: `DecimalPickerSettings` for preferences and max basal,
 +`TherapyProfileLimits` for ISF, carb ratio and target, and for basal the pump's supported rates up to max basal (the
-+basal editor's rates without a pump). A value outside the bounds or off-step is refused (`out_of_bounds`).
++basal editor's rates without a pump); for basal the step is that rate grid, not the picker's. A value outside the bounds
++or off-step is refused (`out_of_bounds`).
++
++**What the limits are measured on.** `from` is only a staleness check (§4). Direction, per-change and cumulative limits
++are computed from **Trio's current stored value** to **the value Trio would store** for `to` (for glucose: the mg/dL
++value after the `CompactTherapyProfile` conversion). A `from` that is off by up to half a step therefore buys no extra
++allowance, and a mmol/L rounding cannot turn a reduction into an increase (ISF 2.0 → 1.8 mmol/L is 36 → 32 mg/dL,
++−11.1%). The sender, which knows the current value only from the upload, checks the limits both from the sent `from`
++and from the uploaded value and counts a change as more insulin if either says so.
 +
 +| Kind | Key | More insulin when | Note |
 +|---|---|---|---|
@@ -4635,10 +5690,14 @@ index 000000000..a7c2516da
 +  `guard:` rule; each block gets its own direction's percentage.
 +- **Rate.** Toward more insulin: at most one applied change per 6 days, counted from the last change applied in either
 +  direction. Toward less insulin: at most one per 24 h (`rate`).
++- **Rate scope.** The rate counts across all settings and across re-pairings and unpairing. Back to previous and the
++  unpair restore do not count toward it.
 +- **No movement.** A change whose `to` equals `from` everywhere is refused (`direction`).
-+- **`from` = 0.** A percentage of zero is undefined: a change away from zero is `limit`.
++- **`from` = 0.** Only toward less insulin is possible; toward more insulin it is refused (`direction`).
++- **Max basal and basal.** Max basal may not go below the highest basal rate of the active profile, and a basal block may
++  not go above max basal (`out_of_bounds`).
 +
-+Percentages are computed on the exact decimal values (`|to − from| · 100 ≤ pct · from`). A limit is met at or below it.
++Percentages are computed on the exact decimal values (`|to − current| · 100 ≤ pct · current`, in stored values). A limit is met at or below it.
 +
 +**One-step exception (Q1).** When the smallest step at the current value, in the direction of the change, exceeds the
 +per-change limit (for example `maxSMBBasalMinutes` 30 → 35 is +16.7%), a change of exactly one step is allowed. The
@@ -4675,15 +5734,16 @@ index 000000000..a7c2516da
 +
 +```
 +profilePart = TrioTherapyProfile.fingerprintCanonicalString(units:)   // the active profile
-+prefsPart   = the preference keys of the §5 table in table order, as "key=%.3f" of the stored preference, joined by ";"
++prefsPart   = the preference and pump keys of the §5 table in table order, as "key=%.3f" of the stored value,
++              then "useCustomPeakTime=0|1", joined by ";"
 +fingerprint = first 16 hex characters of SHA-256(profilePart + "|" + prefsPart)
 +```
 +
-+The preference keys are `autosens_max`, `autosens_min`, `adjustmentFactor`, `adjustmentFactorSigmoid`,
-+`insulinPeakTime`, `maxSMBBasalMinutes`, `maxUAMSMBBasalMinutes`, `smb_delivery_ratio`, `max_iob`. `insulinPeakTime` is
-+the stored value (also while the toggle is off), as the settings upload (`docs/trio-settings-upload.md`,
-+`trioSettings.preferences`) exports it. `maxBasal` is not part of it. Trio accepts the fingerprint computed in mg/dL or in
-+mmol/L. The `defaultProfile` of Trio's profile upload is the active profile's store key, so the sender can compute it
++So `prefsPart` is `autosens_max=…;autosens_min=…;adjustmentFactor=…;adjustmentFactorSigmoid=…;insulinPeakTime=…;`
++`maxSMBBasalMinutes=…;maxUAMSMBBasalMinutes=…;smb_delivery_ratio=…;max_iob=…;maxBasal=…;useCustomPeakTime=0`.
++`insulinPeakTime` is the stored value (not the effective peak, also while the toggle is off), as the settings upload
++(`docs/trio-settings-upload.md`, `trioSettings.preferences`) exports it; `maxBasal` is the pump setting. The sender
++computes exactly this string. Trio accepts the fingerprint computed in mg/dL or in mmol/L. The `defaultProfile` of Trio's profile upload is the active profile's store key, so the sender can compute it
 +from `store[defaultProfile]` and `trioSettings.preferences` of the newest upload.
 +
 +## 8. Results in Nightscout
@@ -4695,8 +5755,12 @@ index 000000000..a7c2516da
 +{ "eventType": "Note", "enteredBy": "trio-advice", "created_at": "<ISO>",
 +  "notes": "advice <adviceId> <result>: <key> <from> -> <to> (<reason>)",
 +  "trioAdvice": { "schemaVersion": 1, "adviceId": "...", "sid": "...", "result": "applied",
-+                  "key": "autosens_max", "from": 1.2, "to": 1.1, "approvedBy": "...", "reason": null } }
++                  "key": "autosens_max", "profile": null, "units": null, "from": 1.2, "to": 1.1,
++                  "approvedBy": "...", "reason": null } }
 +```
++
++For a schedule, `profile` and `units` are filled in and `from`/`to` are the arrays as sent. A restore after unpairing
++or Back to previous reports Trio's own values (`units` `mg/dL`).
 +
 +| `result` | Meaning |
 +|---|---|
@@ -4715,8 +5779,10 @@ index 000000000..a7c2516da
 +`TrioTests/SettingsAdviceTests`:
 +
 +- `SettingsAdviceVectorTests`: every vector of `advice-vectors.json` against the rule engine, the file's limits and check
-+  order against the engine's, the §5 rows the vectors do not cover, Dynamic ISF and the fingerprint format.
++  order against the engine's, the §5 rows the vectors do not cover, Dynamic ISF, `from` precision, max basal against
++  basal, and the fingerprint format.
 +- `SettingsAdviceReceiptTests`: RFC 6238 vectors, TOTP window and single use, signature and decryption, schemaVersion,
-+  sid, replay, the issuedAt window and expiresAt, the pairing code.
++  sid, replay, the issuedAt window and expiresAt, the JSON number parsing, the pairing code.
 +- `SettingsAdviceServiceTests`: the channel through `handlePush`, Apply (receipt-only checks not repeated; fingerprint,
-+  `from`, profile, rate and expiry re-checked), Reject, supersede, Back to previous, unpair and lost keys.
++  `from`, profile, rate and expiry re-checked), mmol/L schedules, Reject, supersede, Back to previous, the rate across
++  re-pairings, unpair and lost keys, the note fields.
