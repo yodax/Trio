@@ -635,10 +635,10 @@ index 000000000..07f366a93
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
 new file mode 100644
-index 000000000..479eb6306
+index 000000000..30a4dae81
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
-@@ -0,0 +1,227 @@
+@@ -0,0 +1,241 @@
 +import Foundation
 +
 +/// The live settings the channel reads and writes.
@@ -781,6 +781,28 @@ index 000000000..479eb6306
 +/// checks (decryption, signature, schemaVersion, issuedAt, TOTP, replay) are in `SettingsAdviceReceipt` and are not part
 +/// of this.
 +enum SettingsAdviceChecker {
++    /// Glucose values sent in `units`, measured as Trio stores them (mg/dL): `from` becomes the stored current value when
++    /// it matches it at the unit's display precision (else nil, a `conflict`), `to` the value Trio would store, and
++    /// `toOffStep` tells whether a mmol/L `to` is off the 0.1 grid.
++    static func glucoseValues(
++        from: SettingsAdviceValue?,
++        to: SettingsAdviceValue?,
++        current: SettingsAdviceValue?,
++        units: GlucoseUnits
++    ) -> (from: SettingsAdviceValue?, to: SettingsAdviceValue?, toOffStep: Bool) {
++        var matchedFrom: SettingsAdviceValue?
++        if let from, let current {
++            let displayBounds = SettingsAdviceBounds(min: 0, max: 100_000, step: units == .mmolL ? Decimal(string: "0.1")! : 1)
++            matchedFrom = SettingsAdviceRules.matches(from, current.glucose(in: units), bounds: displayBounds) ? current : nil
++        }
++        var toOffStep = false
++        if units == .mmolL, case let .schedule(blocks)? = to {
++            let tenths = blocks.flatMap(\.values).map { $0 * 10 }
++            toOffStep = tenths.contains { $0 != $0.rounded(scale: 0) }
++        }
++        return (matchedFrom, to?.storedGlucose(sentIn: units, original: current), toOffStep)
++    }
++
 +    static func check(
 +        _ message: SettingsAdviceMessage,
 +        pairedSid: String?,
@@ -827,15 +849,7 @@ index 000000000..479eb6306
 +            if units != access.profileUploadUnits {
 +                contextConflict = true
 +            }
-+            if let sentFrom = from, let current {
-+                let displayBounds = SettingsAdviceBounds(min: 0, max: 100_000, step: units == .mmolL ? Decimal(string: "0.1")! : 1)
-+                from = SettingsAdviceRules.matches(sentFrom, current.glucose(in: units), bounds: displayBounds) ? current : nil
-+            }
-+            if units == .mmolL, case let .schedule(blocks)? = to {
-+                let tenths = blocks.flatMap(\.values).map { $0 * 10 }
-+                toOffStep = tenths.contains { $0 != $0.rounded(scale: 0) }
-+            }
-+            to = to?.storedGlucose(sentIn: units, original: current)
++            (from, to, toOffStep) = glucoseValues(from: from, to: to, current: current, units: units)
 +        }
 +
 +        let input = SettingsAdviceRuleInput(
@@ -868,10 +882,10 @@ index 000000000..479eb6306
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
 new file mode 100644
-index 000000000..9bf1714e2
+index 000000000..05390edba
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
-@@ -0,0 +1,689 @@
+@@ -0,0 +1,691 @@
 +import CryptoKit
 +import Foundation
 +
@@ -1237,7 +1251,9 @@ index 000000000..9bf1714e2
 +    }
 +
 +    /// The glucose unit named in `units`, with the names `CompactTherapyProfile` accepts.
-+    var glucoseUnits: GlucoseUnits? {
++    var glucoseUnits: GlucoseUnits? { Self.glucoseUnits(named: units) }
++
++    static func glucoseUnits(named units: String?) -> GlucoseUnits? {
 +        guard let units else { return nil }
 +        switch units.lowercased() {
 +        case "mg/dl",
@@ -2033,10 +2049,10 @@ index 000000000..32fd4fdd9
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..95dd415d1
+index 000000000..30282e0be
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,582 @@
+@@ -0,0 +1,602 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -2228,6 +2244,21 @@ index 000000000..95dd415d1
 +    }
 +
 +    @MainActor private func reconcileKeysNow() async {
++        // An unreadable state or Keychain (before the first unlock, or an error) is not a lost pairing: wait, and change
++        // nothing, so that no restore runs and the rate clock is kept.
++        if stateStore.isUnavailable {
++            let reloaded = stateStore.load()
++            guard !stateStore.isUnavailable else {
++                isPaired = false
++                return
++            }
++            state = reloaded
++        }
++        let lookup = keyStore.lookup()
++        guard lookup != .unavailable else {
++            isPaired = false
++            return
++        }
 +        let keys = keyStore.load()
 +        if let sid = state.sid, keys?.sid != sid {
 +            warning(.remote, "Settings advice: the pairing keys are missing, unpairing")
@@ -2452,6 +2483,11 @@ index 000000000..95dd415d1
 +    }
 +
 +    @MainActor private func pairNow(with code: SettingsAdvicePairingCode) async throws {
++        if stateStore.isUnavailable, case let reloaded = stateStore.load(), !stateStore.isUnavailable {
++            state = reloaded
++        }
++        // A new pairing the user asked for replaces a state that stays unreadable (its rate clock is lost).
++        stateStore.discardUnreadable()
 +        guard keyStore.save(code.keys) else { throw SettingsAdviceError.keychain }
 +        var anchors: [String: SettingsAdviceValue] = [:]
 +        for key in SettingsAdviceKey.allCases {
@@ -2621,10 +2657,10 @@ index 000000000..95dd415d1
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
 new file mode 100644
-index 000000000..670a7ebfe
+index 000000000..68d39ce70
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,238 @@
 +import Foundation
 +
 +/// A valid advice waiting for Apply or Reject (§6).
@@ -2671,6 +2707,22 @@ index 000000000..670a7ebfe
 +    var lastChange: SettingsAdviceLastChange?
 +    var pendingRestores: [SettingsAdviceRestore] = []
 +
++    init() {}
++
++    /// Every field is optional on disk, so that a later version with more fields still reads this one's state.
++    init(from decoder: Decoder) throws {
++        let container = try decoder.container(keyedBy: CodingKeys.self)
++        sid = try container.decodeIfPresent(String.self, forKey: .sid)
++        pairedAt = try container.decodeIfPresent(TimeInterval.self, forKey: .pairedAt)
++        anchors = try container.decodeIfPresent([String: SettingsAdviceValue].self, forKey: .anchors) ?? [:]
++        lastApplied = try container.decodeIfPresent([String: SettingsAdviceValue].self, forKey: .lastApplied) ?? [:]
++        lastAppliedAt = try container.decodeIfPresent(TimeInterval.self, forKey: .lastAppliedAt)
++        ledger = try container.decodeIfPresent(SettingsAdviceLedger.self, forKey: .ledger) ?? SettingsAdviceLedger()
++        staged = try container.decodeIfPresent(SettingsAdviceStaged.self, forKey: .staged)
++        lastChange = try container.decodeIfPresent(SettingsAdviceLastChange.self, forKey: .lastChange)
++        pendingRestores = try container.decodeIfPresent([SettingsAdviceRestore].self, forKey: .pendingRestores) ?? []
++    }
++
 +    /// `autosens_max`, or `basal@<profile name>` for a schedule.
 +    static func storageKey(_ key: SettingsAdviceKey, profileName: String?) -> String {
 +        guard key.kind == .schedule, let profileName else { return key.rawValue }
@@ -2691,6 +2743,11 @@ index 000000000..670a7ebfe
 +protocol SettingsAdviceStateStore: AnyObject {
 +    func load() -> SettingsAdviceState
 +    func save(_ state: SettingsAdviceState)
++    /// The last `load` found a state it could not read (before the first unlock, or damaged). `save` then leaves the
++    /// stored state alone, so that the rate clock and the anchors are not lost.
++    var isUnavailable: Bool { get }
++    /// Sets an unreadable state aside, for a new pairing the user asked for.
++    func discardUnreadable()
 +}
 +
 +final class FileSettingsAdviceStateStore: SettingsAdviceStateStore {
@@ -2701,17 +2758,37 @@ index 000000000..670a7ebfe
 +        url = base.appendingPathComponent("SettingsAdvice", isDirectory: true).appendingPathComponent("state.json")
 +    }
 +
++    private(set) var isUnavailable = false
++
 +    func load() -> SettingsAdviceState {
-+        guard let data = try? Data(contentsOf: url) else { return SettingsAdviceState() }
++        guard FileManager.default.fileExists(atPath: url.path) else {
++            isUnavailable = false
++            return SettingsAdviceState()
++        }
 +        do {
-+            return try JSONDecoder().decode(SettingsAdviceState.self, from: data)
++            let state = try JSONDecoder().decode(SettingsAdviceState.self, from: Data(contentsOf: url))
++            isUnavailable = false
++            return state
 +        } catch {
-+            warning(.remote, "Settings advice: stored state is unreadable, starting unpaired", error: error)
++            warning(.remote, "Settings advice: stored state is unreadable, the channel waits", error: error)
++            isUnavailable = true
 +            return SettingsAdviceState()
 +        }
 +    }
 +
++    func discardUnreadable() {
++        guard isUnavailable else { return }
++        let aside = url.deletingLastPathComponent().appendingPathComponent("state-unreadable-\(Int(Date().timeIntervalSince1970)).json")
++        try? FileManager.default.moveItem(at: url, to: aside)
++        warning(.remote, "Settings advice: unreadable state set aside for a new pairing")
++        isUnavailable = false
++    }
++
 +    func save(_ state: SettingsAdviceState) {
++        guard !isUnavailable else {
++            warning(.remote, "Settings advice: stored state is unreadable, not overwriting it")
++            return
++        }
 +        do {
 +            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 +            let data = try JSONEncoder().encode(state)
@@ -2725,29 +2802,69 @@ index 000000000..670a7ebfe
 +final class InMemorySettingsAdviceStateStore: SettingsAdviceStateStore {
 +    var state: SettingsAdviceState
 +
++    /// Simulates a state that cannot be read.
++    var unreadable = false
++    private(set) var isUnavailable = false
++
 +    init(_ state: SettingsAdviceState = SettingsAdviceState()) {
 +        self.state = state
 +    }
 +
-+    func load() -> SettingsAdviceState { state }
-+    func save(_ state: SettingsAdviceState) { self.state = state }
++    func load() -> SettingsAdviceState {
++        isUnavailable = unreadable
++        return unreadable ? SettingsAdviceState() : state
++    }
++
++    func save(_ state: SettingsAdviceState) {
++        guard !isUnavailable else { return }
++        self.state = state
++    }
++
++    func discardUnreadable() {
++        guard isUnavailable else { return }
++        unreadable = false
++        isUnavailable = false
++        state = SettingsAdviceState()
++    }
++}
++
++enum SettingsAdviceKeyLookup: Equatable {
++    case found(SettingsAdviceKeys)
++    case missing
++    /// The Keychain could not be read (before the first unlock, or an error): not the same as missing.
++    case unavailable
 +}
 +
 +protocol SettingsAdviceKeyStore: AnyObject {
-+    func load() -> SettingsAdviceKeys?
++    func lookup() -> SettingsAdviceKeyLookup
 +    @discardableResult func save(_ keys: SettingsAdviceKeys) -> Bool
 +    func delete()
 +}
 +
 +/// Keeps the pairing keys in the Keychain, readable after the first unlock (pushes arrive while the phone is locked) and
 +/// never migrated to another device.
++extension SettingsAdviceKeyStore {
++    /// The keys, or nil when missing or unavailable.
++    func load() -> SettingsAdviceKeys? {
++        if case let .found(keys) = lookup() { return keys }
++        return nil
++    }
++}
++
 +final class KeychainSettingsAdviceKeyStore: SettingsAdviceKeyStore {
 +    private static let itemKey = "SettingsAdvice.pairingKeys"
 +    private let keychain = BaseKeychain(accessibilityLevel: .afterFirstUnlockThisDeviceOnly)
 +
-+    func load() -> SettingsAdviceKeys? {
-+        guard case let .success(data?) = keychain.getData(forKey: Self.itemKey) else { return nil }
-+        return try? JSONDecoder().decode(SettingsAdviceKeys.self, from: data)
++    func lookup() -> SettingsAdviceKeyLookup {
++        switch keychain.getData(forKey: Self.itemKey) {
++        case let .success(data?):
++            guard let keys = try? JSONDecoder().decode(SettingsAdviceKeys.self, from: data) else { return .missing }
++            return .found(keys)
++        case .success(nil):
++            return .missing
++        case .failure:
++            return .unavailable
++        }
 +    }
 +
 +    @discardableResult func save(_ keys: SettingsAdviceKeys) -> Bool {
@@ -2768,7 +2885,13 @@ index 000000000..670a7ebfe
 +        self.keys = keys
 +    }
 +
-+    func load() -> SettingsAdviceKeys? { keys }
++    /// Simulates a Keychain that cannot be read.
++    var unavailable = false
++
++    func lookup() -> SettingsAdviceKeyLookup {
++        if unavailable { return .unavailable }
++        return keys.map { .found($0) } ?? .missing
++    }
 +    @discardableResult func save(_ keys: SettingsAdviceKeys) -> Bool {
 +        self.keys = keys
 +        return true
@@ -2998,10 +3121,10 @@ index 000000000..1a8cb7e3a
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..18ef5c116
+index 000000000..af18bb921
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,458 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3396,6 +3519,59 @@ index 000000000..18ef5c116
 +        #expect(access.preferences[.maxSMBBasalMinutes] == 45)
 +    }
 +
++    @Test("An unreadable Keychain does not unpair") func keychainUnavailable() async throws {
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "preference", "key": "maxSMBBasalMinutes", "from": 45, "to": 50
++        ]))
++        try await service.apply()
++        keyStore.unavailable = true
++        await service.refresh()
++        #expect(!service.isPaired)
++        #expect(service.state.sid == sender.keys.sid)
++        #expect(keyStore.keys == sender.keys)
++        #expect(access.preferences[.maxSMBBasalMinutes] == 50)
++        keyStore.unavailable = false
++        await service.refresh()
++        #expect(service.isPaired)
++    }
++
++    @Test("An unreadable state keeps the keys and the stored state") func stateUnavailable() async throws {
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "preference", "key": "maxSMBBasalMinutes", "from": 45, "to": 50
++        ]))
++        try await service.apply()
++        let stored = stateStore.state
++        stateStore.unreadable = true
++        let clock = self.clock
++        let reopened = SettingsAdviceService(
++            access: access,
++            keyStore: keyStore,
++            stateStore: stateStore,
++            notes: notes,
++            notifier: nil,
++            clock: { clock.now }
++        )
++        await reopened.refresh()
++        #expect(!reopened.isPaired)
++        #expect(keyStore.keys == sender.keys)
++        #expect(stateStore.state == stored)
++        #expect(access.preferences[.maxSMBBasalMinutes] == 50)
++        // A push while the state is unreadable changes nothing on disk.
++        await reopened.handlePush(adviceData: try sender.seal(sender.fields(issuedAt: now)))
++        #expect(stateStore.state == stored)
++        stateStore.unreadable = false
++        await reopened.refresh()
++        #expect(reopened.isPaired)
++        #expect(reopened.state.lastAppliedAt == stored.lastAppliedAt)
++    }
++
++    @Test("Stored state from a version with fewer fields is read") func stateDecodesPartial() throws {
++        let state = try JSONDecoder().decode(SettingsAdviceState.self, from: Data(#"{"sid":"0011223344556677","lastAppliedAt":5}"#.utf8))
++        #expect(state.sid == "0011223344556677")
++        #expect(state.lastAppliedAt == 5)
++        #expect(state.anchors.isEmpty)
++    }
++
 +    @Test("A setting changed by hand since is not restored") func unpairSkipsHandChanges() async throws {
 +        try await push(sender.fields(issuedAt: now, change: [
 +            "kind": "preference", "key": "maxSMBBasalMinutes", "from": 45, "to": 50
@@ -3625,10 +3801,10 @@ index 000000000..aa3c10a89
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
 new file mode 100644
-index 000000000..707d90496
+index 000000000..c871e5750
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
-@@ -0,0 +1,408 @@
+@@ -0,0 +1,430 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3714,7 +3890,7 @@ index 000000000..707d90496
 +                dynamicISFLogFormula: false
 +            )
 +        }
-+        return SettingsAdviceRuleInput(
++        var input = SettingsAdviceRuleInput(
 +            key: setting.key,
 +            kind: setting.kind,
 +            bounds: bounds,
@@ -3726,12 +3902,34 @@ index 000000000..707d90496
 +            source: source,
 +            from: SettingsAdviceValue(json: change.from),
 +            to: SettingsAdviceValue(json: change.to),
-+            // The vector's values are in the upload's unit; a change in another unit is a conflict.
-+            contextConflict: setting.units != nil && setting.units?.lowercased() != change.units?.lowercased(),
 +            peak: peak,
 +            maxBasal: setting.maxBasal,
 +            highestBasal: setting.highestBasal
 +        )
++        // A glucose vector in mmol/L carries the uploaded values. Trio stores mg/dL: the stored values are those that
++        // show as the uploaded ones, and the change goes through the checker's conversion as in production.
++        if let uploadUnits = SettingsAdviceChange.glucoseUnits(named: setting.units), uploadUnits == .mmolL {
++            func stored(_ value: SettingsAdviceValue?) -> SettingsAdviceValue? {
++                guard case let .schedule(blocks)? = value else { return value }
++                return .schedule(blocks.map { SettingsAdviceBlock(seconds: $0.seconds, values: $0.values.map(\.asMgdL)) })
++            }
++            input.current = stored(input.current)
++            input.anchor = stored(input.anchor)
++            input.lastApplied = stored(input.lastApplied)
++            input.bounds = bounds.map { SettingsAdviceBounds(min: $0.min.asMgdL, max: $0.max.asMgdL, step: 1) }
++            let sentUnits = SettingsAdviceChange.glucoseUnits(named: change.units)
++            input.contextConflict = sentUnits != uploadUnits
++            let glucose = SettingsAdviceChecker.glucoseValues(
++                from: input.from,
++                to: input.to,
++                current: input.current,
++                units: sentUnits ?? uploadUnits
++            )
++            input.from = glucose.from
++            input.to = glucose.to
++            input.toOffStep = glucose.toOffStep
++        }
++        return input
 +    }
 +
 +    /// Nil when the result matches the expectation, otherwise what differs.
@@ -3755,10 +3953,10 @@ index 000000000..707d90496
 +}
 +
 +@Suite("Settings advice: shared vectors") struct SettingsAdviceVectorTests {
-+    @Test("The vector file has 41 vectors with unique ids") func vectorCount() throws {
++    @Test("The vector file has 42 vectors with unique ids") func vectorCount() throws {
 +        let file = try SettingsAdviceVectorFile.load()
 +        #expect(file.schemaVersion == 1)
-+        #expect(file.vectors.count == 41)
++        #expect(file.vectors.count == 42)
 +        #expect(Set(file.vectors.map(\.id)).count == file.vectors.count)
 +    }
 +
@@ -4039,10 +4237,10 @@ index 000000000..707d90496
 +}
 diff --git a/TrioTests/SettingsAdviceTests/advice-vectors.json b/TrioTests/SettingsAdviceTests/advice-vectors.json
 new file mode 100644
-index 000000000..199bc7de1
+index 000000000..f1cdbaa8e
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/advice-vectors.json
-@@ -0,0 +1,1451 @@
+@@ -0,0 +1,1499 @@
 +{
 + "schemaVersion": 1,
 + "about": "Test vectors for docs/advice-channel.md §5 (the rule engine). Both Trio's patch 0005 and the watcher run every vector. Receipt-only checks (decryption, signature, sid, issuedAt, TOTP, adviceId replay) are not covered here.",
@@ -5491,15 +5689,63 @@ index 000000000..199bc7de1
 +    "result": "refused",
 +    "reason": "direction"
 +   }
++  },
++  {
++   "id": "isf-mmol-stored-mgdl",
++   "desc": "sens 2.0 -> 1.8 mmol/L reads -10%, but Trio stores 36 -> 32 mg/dL (-11.1%, more insulin, over 10%)",
++   "setting": {
++    "key": "sens",
++    "kind": "schedule",
++    "min": 0.5,
++    "max": 29.9,
++    "step": 0.1,
++    "units": "mmol"
++   },
++   "current": [
++    [
++     0,
++     2.0
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     2.0
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "units": "mmol",
++    "from": [
++     [
++      0,
++      2.0
++     ]
++    ],
++    "to": [
++     [
++      0,
++      1.8
++     ]
++    ]
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "limit"
++   }
 +  }
 + ]
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..70e29552e
+index 000000000..6e05bbaaa
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,292 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -5572,6 +5818,11 @@ index 000000000..70e29552e
 +
 +A setting changed outside the channel since then is not touched. Trio writes a `reverted` note (§8) for each restore.
 +Keys found in the Keychain without a stored pairing (reinstall) are deleted.
++
++Keys are lost only when the Keychain reports them missing. A Keychain or stored state that cannot be read (before the
++first unlock after a restart, or an error) is not a lost pairing: the channel drops pushes and changes nothing, leaves
++the stored state as it is, and picks up again when both can be read. A state that stays unreadable is set aside only by
++a new pairing the user starts; that loses the rate clock.
 +
 +## 3. Transport
 +
@@ -5778,11 +6029,12 @@ index 000000000..70e29552e
 +
 +`TrioTests/SettingsAdviceTests`:
 +
-+- `SettingsAdviceVectorTests`: every vector of `advice-vectors.json` against the rule engine, the file's limits and check
++- `SettingsAdviceVectorTests`: every vector of `advice-vectors.json` against the rule engine (glucose vectors in mmol/L through the checker's mg/dL
++  conversion, as in production), the file's limits and check
 +  order against the engine's, the §5 rows the vectors do not cover, Dynamic ISF, `from` precision, max basal against
 +  basal, and the fingerprint format.
 +- `SettingsAdviceReceiptTests`: RFC 6238 vectors, TOTP window and single use, signature and decryption, schemaVersion,
 +  sid, replay, the issuedAt window and expiresAt, the JSON number parsing, the pairing code.
 +- `SettingsAdviceServiceTests`: the channel through `handlePush`, Apply (receipt-only checks not repeated; fingerprint,
 +  `from`, profile, rate and expiry re-checked), mmol/L schedules, Reject, supersede, Back to previous, the rate across
-+  re-pairings, unpair and lost keys, the note fields.
++  re-pairings, unpair and lost keys, an unreadable Keychain or state, the note fields.
