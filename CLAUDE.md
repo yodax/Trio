@@ -16,6 +16,10 @@ build/signing issues — not to write app features.
   uploads, for the dynisf-tuner and the watcher. The payload contract is `docs/trio-settings-upload.md`; change
   it there and bump `schemaVersion` if the shape changes. The patch must stay read-only with respect to dosing and
   must never be able to throw into or delay the profile upload (errors are logged and the profile goes without the field).
+- `patches/0003-skip-enact-on-empty-reservoir.patch` — does not enact a determination while the pump reports an empty
+  reservoir (treated like a suspended pump), so SMBs and temp basals are not recorded as delivered (phantom IOB). An unknown
+  reading or the Omnipod "above 50 U" value passes.
+- `patches/0004-raise-autosens-max-to-250.patch` — raises the Autosens Max picker limit from 200% to 250%.
 - `patches/0005-settings-advice-channel.patch` — Michael-approved (2026-12-13) feature: a separately keyed settings-advice
   channel (APNs key `advice_data`, QR pairing, Ed25519 + AES-GCM + TOTP) that can stage a change to a short allowlist of
   therapy settings within percentage limits; nothing takes effect until the user taps Apply on the phone. The contract is
