@@ -2049,10 +2049,10 @@ index 000000000..32fd4fdd9
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..30282e0be
+index 000000000..b7ca9cb2d
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,602 @@
+@@ -0,0 +1,606 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -2348,6 +2348,8 @@ index 000000000..30282e0be
 +    @MainActor private func applyNow() async throws {
 +        await reconcileKeysNow()
 +        guard let staged = state.staged else { throw SettingsAdviceError.nothingToApply }
++        // Keep the advice staged while the Keychain cannot be read; Apply can be tried again.
++        guard keyStore.lookup() != .unavailable else { throw SettingsAdviceError.keychain }
 +        let message = staged.message
 +        let header = SettingsAdviceHeader(message)
 +        let pairedSid = keyStore.load()?.sid
@@ -2483,6 +2485,8 @@ index 000000000..30282e0be
 +    }
 +
 +    @MainActor private func pairNow(with code: SettingsAdvicePairingCode) async throws {
++        // An unreadable Keychain may hide a pairing whose unpair restores are still due: no new pairing until it reads.
++        guard keyStore.lookup() != .unavailable else { throw SettingsAdviceError.keychain }
 +        if stateStore.isUnavailable, case let reloaded = stateStore.load(), !stateStore.isUnavailable {
 +            state = reloaded
 +        }
@@ -3121,10 +3125,10 @@ index 000000000..1a8cb7e3a
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..af18bb921
+index 000000000..d864e4dc9
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,473 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3530,9 +3534,24 @@ index 000000000..af18bb921
 +        #expect(service.state.sid == sender.keys.sid)
 +        #expect(keyStore.keys == sender.keys)
 +        #expect(access.preferences[.maxSMBBasalMinutes] == 50)
++        // No new pairing while it cannot be read: the unpair restores of the hidden pairing are still due.
++        let code = try #require(SettingsAdvicePairingCode.parse(sender.pairingLink()))
++        await #expect(throws: SettingsAdviceError.keychain) { try await service.pair(with: code) }
++        #expect(service.state.sid == sender.keys.sid)
 +        keyStore.unavailable = false
 +        await service.refresh()
 +        #expect(service.isPaired)
++    }
++
++    @Test("Apply while the Keychain cannot be read keeps the advice staged") func applyKeychainUnavailable() async throws {
++        try await push(sender.fields(issuedAt: now))
++        keyStore.unavailable = true
++        await #expect(throws: SettingsAdviceError.keychain) { try await service.apply() }
++        #expect(service.state.staged != nil)
++        #expect(access.writes.isEmpty)
++        keyStore.unavailable = false
++        try await service.apply()
++        #expect(access.writes.count == 1)
 +    }
 +
 +    @Test("An unreadable state keeps the keys and the stored state") func stateUnavailable() async throws {
