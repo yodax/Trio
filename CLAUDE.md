@@ -16,6 +16,18 @@ build/signing issues — not to write app features.
   uploads, for the dynisf-tuner and the watcher. The payload contract is `docs/trio-settings-upload.md`; change
   it there and bump `schemaVersion` if the shape changes. The patch must stay read-only with respect to dosing and
   must never be able to throw into or delay the profile upload (errors are logged and the profile goes without the field).
+- `patches/0003-skip-enact-on-empty-reservoir.patch` — does not enact a determination while the pump reports an empty
+  reservoir (treated like a suspended pump), so SMBs and temp basals are not recorded as delivered (phantom IOB). An unknown
+  reading or the Omnipod "above 50 U" value passes.
+- `patches/0004-raise-autosens-max-to-250.patch` — raises the Autosens Max picker limit from 200% to 250%.
+- `patches/0005-settings-advice-channel.patch` — Michael-approved (2026-12-13) feature: a separately keyed settings-advice
+  channel (APNs key `advice_data`, QR pairing, Ed25519 + AES-GCM + TOTP) that can stage a change to a short allowlist of
+  therapy settings within percentage limits; nothing takes effect until the user taps Apply on the phone. The contract is
+  `docs/advice-channel.md` inside the patch, with the shared test vectors in
+  `TrioTests/SettingsAdviceTests/advice-vectors.json`; change the contract there (and in the sender's copy) and bump
+  `schemaVersion` if the shape changes. It must never touch Trio Remote Control (`encrypted_data`, its shared secret), never
+  bolus or enter carbs, and Trio's own checks must stay at least as strict as the contract. This patch changes dosing
+  settings: any change to it needs an independent verifier and Michael's OK before it reaches `dev`.
 
 `build_trio.yml` applies them with `git apply ./patches/*`. When the weekly upstream sync makes a patch stop applying,
 `.github/workflows/patch_guard.yml` fails right after the sync and the build fails at "Customize Trio" (before anything
