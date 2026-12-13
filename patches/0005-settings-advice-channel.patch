@@ -328,10 +328,10 @@ index 000000000..8eadd626d
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
 new file mode 100644
-index 000000000..07f366a93
+index 000000000..33cba248c
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
-@@ -0,0 +1,301 @@
+@@ -0,0 +1,342 @@
 +import Foundation
 +import LoopKit
 +import Swinject
@@ -517,37 +517,45 @@ index 000000000..07f366a93
 +            throw SettingsAdviceError.refused(.outOfBounds)
 +        }
 +        guard let pump = deviceDataManager.pumpManager else { throw SettingsAdviceError.refused(.conflict) }
-+        let current = settingsManager.pumpSettings
-+        let limits = DeliveryLimits(
-+            maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(maxBasal)),
-+            maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(current.maxBolus))
-+        )
-+        let confirmed: PumpSettings = try await withCheckedThrowingContinuation { continuation in
-+            pumpQueue.async {
-+                pump.syncDeliveryLimits(limits: limits) { result in
-+                    switch result {
-+                    case let .success(actual):
-+                        continuation.resume(returning: PumpSettings(
-+                            insulinActionCurve: current.insulinActionCurve,
-+                            maxBolus: Decimal(actual.maximumBolus?.doubleValue(for: .internationalUnit) ?? Double(current.maxBolus)),
-+                            maxBasal: Decimal(
-+                                actual.maximumBasalRate?.doubleValue(for: .internationalUnitsPerHour) ?? Double(maxBasal)
-+                            )
-+                        ))
-+                    case let .failure(error):
-+                        continuation.resume(throwing: error)
++        let previous = settingsManager.pumpSettings
++        try await SettingsAdviceMaxBasalWrite.write(
++            maxBasal,
++            previous: previous,
++            sync: { value in
++                let limits = DeliveryLimits(
++                    maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(value)),
++                    maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(previous.maxBolus))
++                )
++                return try await withCheckedThrowingContinuation { continuation in
++                    pumpQueue.async {
++                        pump.syncDeliveryLimits(limits: limits) { result in
++                            switch result {
++                            case let .success(actual):
++                                continuation.resume(returning: PumpSettings(
++                                    insulinActionCurve: previous.insulinActionCurve,
++                                    maxBolus: Decimal(
++                                        actual.maximumBolus?.doubleValue(for: .internationalUnit) ?? Double(previous.maxBolus)
++                                    ),
++                                    maxBasal: Decimal(
++                                        actual.maximumBasalRate?.doubleValue(for: .internationalUnitsPerHour) ?? Double(value)
++                                    )
++                                ))
++                            case let .failure(error):
++                                continuation.resume(throwing: error)
++                            }
++                        }
 +                    }
 +                }
++            },
++            store: { confirmed in
++                storage.save(confirmed, as: OpenAPS.Settings.settings)
++                broadcaster.notify(PumpSettingsObserver.self, on: pumpQueue) {
++                    $0.pumpSettingsDidChange(confirmed)
++                }
 +            }
-+        }
-+        storage.save(confirmed, as: OpenAPS.Settings.settings)
-+        broadcaster.notify(PumpSettingsObserver.self, on: pumpQueue) {
-+            $0.pumpSettingsDidChange(confirmed)
-+        }
-+        guard confirmed.maxBasal.rounded(scale: 3) == maxBasal.rounded(scale: 3) else {
-+            throw SettingsAdviceError.refused(.conflict)
-+        }
++        )
 +    }
++
 +}
 +
 +extension SettingsAdvicePeakContext {
@@ -559,6 +567,39 @@ index 000000000..07f366a93
 +}
 +
 +/// Posts the channel's notes to Nightscout (§8). Never throws into, or delays, the caller.
++/// Writing max basal to the pump. Only a max basal the pump confirms as requested is stored. When the pump confirms another
++/// value, the previous one is put back on the pump and the stored settings are left unchanged, and the result is
++/// `out_of_bounds`: the channel never keeps a value its rules did not judge. If putting it back fails, the stored (previous)
++/// value still holds for the loop and the pump enforces its own limit.
++enum SettingsAdviceMaxBasalWrite {
++    static func write(
++        _ requested: Decimal,
++        previous: PumpSettings,
++        sync: (Decimal) async throws -> PumpSettings,
++        store: (PumpSettings) -> Void
++    ) async throws {
++        let confirmed = try await sync(requested)
++        if same(confirmed.maxBasal, requested) {
++            store(confirmed)
++            return
++        }
++        warning(.remote, "Settings advice: the pump confirmed max basal \(confirmed.maxBasal) for \(requested), putting back \(previous.maxBasal)")
++        do {
++            let restored = try await sync(previous.maxBasal)
++            if !same(restored.maxBasal, previous.maxBasal) {
++                warning(.remote, "Settings advice: the pump confirmed max basal \(restored.maxBasal) when putting back \(previous.maxBasal)")
++            }
++        } catch {
++            warning(.remote, "Settings advice: putting back max basal on the pump failed", error: error)
++        }
++        throw SettingsAdviceError.refused(.outOfBounds)
++    }
++
++    private static func same(_ a: Decimal, _ b: Decimal) -> Bool {
++        a.rounded(scale: 3) == b.rounded(scale: 3)
++    }
++}
++
 +final class NightscoutSettingsAdviceNoteSink: SettingsAdviceNoteSink, Injectable {
 +    @Injected() private var keychain: Keychain!
 +    @Injected() private var settingsManager: SettingsManager!
@@ -3125,10 +3166,10 @@ index 000000000..1a8cb7e3a
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..d864e4dc9
+index 000000000..4b3d4c5e2
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,546 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3600,6 +3641,79 @@ index 000000000..d864e4dc9
 +        await service.unpair()
 +        #expect(access.preferences[.maxSMBBasalMinutes] == 60)
 +        #expect(service.state.pendingRestores.isEmpty)
++    }
++}
++
++@Suite("Settings advice max basal on the pump") struct SettingsAdviceMaxBasalWriteTests {
++    let previous = PumpSettings(insulinActionCurve: 10, maxBolus: 10, maxBasal: 3)
++
++    private func settings(_ maxBasal: Decimal) -> PumpSettings {
++        PumpSettings(insulinActionCurve: 10, maxBolus: 10, maxBasal: maxBasal)
++    }
++
++    @Test("The confirmed max basal is stored") func confirmed() async throws {
++        var synced: [Decimal] = []
++        var stored: [PumpSettings] = []
++        try await SettingsAdviceMaxBasalWrite.write(
++            Decimal(string: "3.5")!,
++            previous: previous,
++            sync: { synced.append($0); return settings($0) },
++            store: { stored.append($0) }
++        )
++        #expect(synced == [Decimal(string: "3.5")!])
++        #expect(stored.map(\.maxBasal) == [Decimal(string: "3.5")!])
++    }
++
++    @Test("Another confirmed value puts the previous one back and is out of bounds") func otherValue() async throws {
++        var synced: [Decimal] = []
++        var stored: [PumpSettings] = []
++        await #expect(throws: SettingsAdviceError.refused(.outOfBounds)) {
++            try await SettingsAdviceMaxBasalWrite.write(
++                Decimal(string: "3.5")!,
++                previous: previous,
++                sync: { value in
++                    synced.append(value)
++                    return settings(value == 3 ? 3 : Decimal(string: "3.4")!)
++                },
++                store: { stored.append($0) }
++            )
++        }
++        #expect(synced == [Decimal(string: "3.5")!, 3])
++        #expect(stored.isEmpty)
++    }
++
++    @Test("A failed put-back still keeps the stored value and is out of bounds") func putBackFails() async throws {
++        struct PumpDown: Error {}
++        var calls = 0
++        var stored: [PumpSettings] = []
++        await #expect(throws: SettingsAdviceError.refused(.outOfBounds)) {
++            try await SettingsAdviceMaxBasalWrite.write(
++                Decimal(string: "3.5")!,
++                previous: previous,
++                sync: { _ in
++                    calls += 1
++                    if calls == 1 { return settings(4) }
++                    throw PumpDown()
++                },
++                store: { stored.append($0) }
++            )
++        }
++        #expect(calls == 2)
++        #expect(stored.isEmpty)
++    }
++}
++
++@MainActor extension SettingsAdviceServiceTests {
++    @Test("A max basal the pump confirms differently is noted as refused, out of bounds") func maxBasalPumpDiffers() async throws {
++        access.writeError = SettingsAdviceError.refused(.outOfBounds)
++        try await push(sender.fields(issuedAt: now, change: [
++            "kind": "pump", "key": "maxBasal", "from": 3, "to": TestAdviceSender.number("3.5")
++        ]))
++        await #expect(throws: SettingsAdviceError.refused(.outOfBounds)) { try await service.apply() }
++        #expect(notes.notes.last?.reason == .outOfBounds)
++        #expect(service.state.lastAppliedAt == nil)
++        #expect(service.state.lastApplied.isEmpty)
++        #expect(service.state.staged == nil)
 +    }
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
@@ -5761,7 +5875,7 @@ index 000000000..f1cdbaa8e
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..6e05bbaaa
+index 000000000..a688adc07
 --- /dev/null
 +++ b/docs/advice-channel.md
 @@ -0,0 +1,292 @@
@@ -5929,7 +6043,7 @@ index 000000000..6e05bbaaa
 +| preference | `maxSMBBasalMinutes`, `maxUAMSMBBasalMinutes` | up | |
 +| preference | `smb_delivery_ratio` | up | |
 +| preference | `max_iob` | up | **Down only.** |
-+| pump | `maxBasal` | up | Both directions. Written through the pump's delivery limits like the settings screen; refused without a pump, when the pump confirms another value, or when the active profile's basal rates would exceed it. |
++| pump | `maxBasal` | up | Both directions. Written through the pump's delivery limits like the settings screen; refused without a pump, or when the active profile's basal rates would exceed it. When the pump confirms another value than requested, Trio puts the previous value back on the pump, keeps the stored value, and the result is refused (`out_of_bounds`); it never keeps the pump's value. |
 +
 +**Effective peak.** oref uses `insulinPeakTime` only while `useCustomPeakTime` is on; with it off the peak is the
 +curve's default (rapid-acting 75 min, ultra-rapid 55 min), and a custom peak is clamped to 50–120 (rapid-acting) or

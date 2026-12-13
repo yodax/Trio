@@ -74,6 +74,7 @@ jobs:
             -only-testing:TrioTests/SettingsAdviceRuleTests \
             -only-testing:TrioTests/SettingsAdviceReceiptTests \
             -only-testing:TrioTests/SettingsAdviceServiceTests \
+            -only-testing:TrioTests/SettingsAdviceMaxBasalWriteTests \
             -only-testing:TrioTests/TherapyProfileModelTests \
             -only-testing:TrioTests/TherapyProfileManagerTests \
             -only-testing:TrioTests/TrioRemoteControlProfileTests \
