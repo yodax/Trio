@@ -1576,7 +1576,7 @@ index 000000000..34074dd38
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..7606c7b6e
+index 000000000..30b3fdf83
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 @@ -0,0 +1,549 @@
@@ -1725,7 +1725,7 @@ index 000000000..7606c7b6e
 +            notes: NightscoutSettingsAdviceNoteSink(resolver: resolver),
 +            notifier: UserNotificationSettingsAdviceNotifier()
 +        )
-+        activeObserver = NotificationCenter.default.addObserver(
++        activeObserver = Foundation.NotificationCenter.default.addObserver(
 +            forName: UIApplication.didBecomeActiveNotification,
 +            object: nil,
 +            queue: .main
@@ -1735,7 +1735,7 @@ index 000000000..7606c7b6e
 +    }
 +
 +    deinit {
-+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
++        if let activeObserver { Foundation.NotificationCenter.default.removeObserver(activeObserver) }
 +    }
 +
 +    private var now: TimeInterval { clock().timeIntervalSince1970 }
@@ -4459,7 +4459,7 @@ index 000000000..f4ba0e105
 \ No newline at end of file
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..9506fb2a1
+index 000000000..a7c2516da
 --- /dev/null
 +++ b/docs/advice-channel.md
 @@ -0,0 +1,257 @@
@@ -4627,7 +4627,7 @@ index 000000000..9506fb2a1
 +- **Cumulative.** `|to − anchor| / anchor ≤ 20%` (`limit`).
 +- **Anchor.** Set at pairing, kept per setting (and per therapy profile for schedules). Trio also keeps the value this
 +  channel last applied to each setting. When Trio checks an advice, a setting whose current value differs from both was
-+  changed outside the channel, and its current value is the anchor; Trio stores it when the advice passes. A change
++  changed outside the channel, and its current value is the anchor; Trio stores it when such an advice is applied. A change
 +  through this channel never moves the anchor.
 +- **Profiles.** A schedule advice targets one named profile; a profile switch between receipt and Apply makes it a
 +  `conflict`. Each profile has its own anchor.
