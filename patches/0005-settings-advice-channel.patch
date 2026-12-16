@@ -3934,7 +3934,7 @@ index 000000000..aa3c10a89
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
 new file mode 100644
-index 000000000..c871e5750
+index 000000000..66712c934
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceVectorTests.swift
 @@ -0,0 +1,430 @@
@@ -4086,10 +4086,10 @@ index 000000000..c871e5750
 +}
 +
 +@Suite("Settings advice: shared vectors") struct SettingsAdviceVectorTests {
-+    @Test("The vector file has 42 vectors with unique ids") func vectorCount() throws {
++    @Test("The vector file has 51 vectors with unique ids") func vectorCount() throws {
 +        let file = try SettingsAdviceVectorFile.load()
 +        #expect(file.schemaVersion == 1)
-+        #expect(file.vectors.count == 42)
++        #expect(file.vectors.count == 51)
 +        #expect(Set(file.vectors.map(\.id)).count == file.vectors.count)
 +    }
 +
@@ -4370,10 +4370,10 @@ index 000000000..c871e5750
 +}
 diff --git a/TrioTests/SettingsAdviceTests/advice-vectors.json b/TrioTests/SettingsAdviceTests/advice-vectors.json
 new file mode 100644
-index 000000000..f1cdbaa8e
+index 000000000..cdf264f56
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/advice-vectors.json
-@@ -0,0 +1,1499 @@
+@@ -0,0 +1,1743 @@
 +{
 + "schemaVersion": 1,
 + "about": "Test vectors for docs/advice-channel.md §5 (the rule engine). Both Trio's patch 0005 and the watcher run every vector. Receipt-only checks (decryption, signature, sid, issuedAt, TOTP, adviceId replay) are not covered here.",
@@ -5863,6 +5863,250 @@ index 000000000..f1cdbaa8e
 +     [
 +      0,
 +      1.8
++     ]
++    ]
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "limit"
++   }
++  },
++  {
++   "id": "asmin-less",
++   "desc": "autosens_min 0.8 to 0.7 is -12.5%: less insulin, within 15%",
++   "setting": {
++    "key": "autosens_min",
++    "kind": "preference",
++    "min": 0.5,
++    "max": 1,
++    "step": 0.05
++   },
++   "current": 0.8,
++   "anchor": 0.8,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 0.8,
++    "to": 0.7
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "asmin-more-over",
++   "desc": "autosens_min 0.8 to 0.9 is +12.5%: more insulin, over 10%",
++   "setting": {
++    "key": "autosens_min",
++    "kind": "preference",
++    "min": 0.5,
++    "max": 1,
++    "step": 0.05
++   },
++   "current": 0.8,
++   "anchor": 0.8,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 0.8,
++    "to": 0.9
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "limit"
++   }
++  },
++  {
++   "id": "af-less",
++   "desc": "adjustmentFactor 1.0 to 0.85 is -15%, at the limit toward less insulin",
++   "setting": {
++    "key": "adjustmentFactor",
++    "kind": "preference",
++    "min": 0.3,
++    "max": 3,
++    "step": 0.05
++   },
++   "current": 1,
++   "anchor": 1,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 1,
++    "to": 0.85
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "af-more-over",
++   "desc": "adjustmentFactor 1.0 to 1.15 is more insulin, over 10%",
++   "setting": {
++    "key": "adjustmentFactor",
++    "kind": "preference",
++    "min": 0.3,
++    "max": 3,
++    "step": 0.05
++   },
++   "current": 1,
++   "anchor": 1,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 1,
++    "to": 1.15
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "limit"
++   }
++  },
++  {
++   "id": "af-sigmoid-more-at-limit",
++   "desc": "adjustmentFactorSigmoid 0.5 to 0.55 is +10%, at the limit",
++   "setting": {
++    "key": "adjustmentFactorSigmoid",
++    "kind": "preference",
++    "min": 0.1,
++    "max": 2,
++    "step": 0.05
++   },
++   "current": 0.5,
++   "anchor": 0.5,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 0.5,
++    "to": 0.55
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "af-sigmoid-guard-more",
++   "desc": "a guard may not raise adjustmentFactorSigmoid",
++   "setting": {
++    "key": "adjustmentFactorSigmoid",
++    "kind": "preference",
++    "min": 0.1,
++    "max": 2,
++    "step": 0.05
++   },
++   "current": 0.5,
++   "anchor": 0.5,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "guard:hard-stop",
++   "change": {
++    "from": 0.5,
++    "to": 0.55
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "direction"
++   }
++  },
++  {
++   "id": "smb-ratio-more-at-limit",
++   "desc": "smb_delivery_ratio 0.5 to 0.55 is +10%, at the limit",
++   "setting": {
++    "key": "smb_delivery_ratio",
++    "kind": "preference",
++    "min": 0.3,
++    "max": 0.7,
++    "step": 0.05
++   },
++   "current": 0.5,
++   "anchor": 0.5,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 0.5,
++    "to": 0.55
++   },
++   "expect": {
++    "result": "staged"
++   }
++  },
++  {
++   "id": "smb-ratio-above-max",
++   "desc": "smb_delivery_ratio above the picker's 0.7",
++   "setting": {
++    "key": "smb_delivery_ratio",
++    "kind": "preference",
++    "min": 0.3,
++    "max": 0.7,
++    "step": 0.05
++   },
++   "current": 0.7,
++   "anchor": 0.7,
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "from": 0.7,
++    "to": 0.75
++   },
++   "expect": {
++    "result": "refused",
++    "reason": "out_of_bounds"
++   }
++  },
++  {
++   "id": "isf-mmol-one-step",
++   "desc": "sens 0.9 -> 0.8 mmol/L is one display step, but the one-step exception counts in stored mg/dL (16 -> 14, two steps, -12.5%)",
++   "setting": {
++    "key": "sens",
++    "kind": "schedule",
++    "min": 0.5,
++    "max": 29.9,
++    "step": 0.1,
++    "units": "mmol"
++   },
++   "current": [
++    [
++     0,
++     0.9
++    ]
++   ],
++   "anchor": [
++    [
++     0,
++     0.9
++    ]
++   ],
++   "lastApplied": null,
++   "lastAppliedAt": 1799395200,
++   "now": 1800000000,
++   "source": "weekly",
++   "change": {
++    "profile": "default",
++    "units": "mmol",
++    "from": [
++     [
++      0,
++      0.9
++     ]
++    ],
++    "to": [
++     [
++      0,
++      0.8
 +     ]
 +    ]
 +   },
