@@ -21,8 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The control runs the neighbouring tests on the same runner image without patch 0006.
-        tree: [with 0006, control without 0006]
+        # The control runs the neighbouring tests on the same runner image without patch 0006. Only when started by hand.
+        tree: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["with 0006", "control without 0006"]' || '["with 0006"]') }}
 
     env:
       DESTINATION: "platform=iOS Simulator,name=iPhone 17,OS=27.0"
@@ -68,20 +68,33 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             | tee build.log
 
+      # Takes 1 to 2 minutes, but sometimes never finishes: hence a short limit and one retry on a clean simulator.
       - name: Boot the simulator
-        timeout-minutes: 40
+        id: boot
+        continue-on-error: true
+        timeout-minutes: 8
         run: |
-          # The first boot of a new simulator keeps every core busy for minutes; tests started during it time out.
-          look() { date; uptime; sysctl vm.swapusage; top -l 2 -n 8 -o cpu -stats pid,command,cpu,mem,state | tail -9; }
-          look
+          cat > "$RUNNER_TEMP/boot.sh" <<'EOF'
+          set -eo pipefail
           udid=$(xcrun simctl list devices available "iOS 27.0" | grep -E "^ +iPhone 17 \(" | grep -oE "[0-9A-F-]{36}" | head -n 1)
-          time xcrun simctl boot "$udid" || true
-          time xcrun simctl bootstatus "$udid" | tail -n 2
-          for i in $(seq 1 30); do
-            look
-            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
-            if [ "$load" -lt 6 ]; then break; fi
-            sleep 30
+          xcrun simctl shutdown "$udid" 2>/dev/null || true
+          xcrun simctl erase "$udid"
+          xcrun simctl bootstatus "$udid" -b | tail -n 2
+          EOF
+          time bash "$RUNNER_TEMP/boot.sh"
+
+      - name: Boot the simulator, second try
+        if: ${{ !cancelled() && steps.boot.outcome != 'success' && steps.boot.outcome != 'skipped' }}
+        timeout-minutes: 8
+        run: time bash "$RUNNER_TEMP/boot.sh"
+
+      # After its first boot a new simulator keeps every core busy for 15 to 25 minutes; tests started then time out.
+      - name: Wait until the simulator is quiet
+        run: |
+          for i in $(seq 1 120); do
+            uptime
+            if [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 6 ]; then break; fi
+            sleep 15
           done
 
       - name: Run meal-button tests
@@ -102,15 +115,17 @@ jobs:
             -only-testing:TrioTests/MealButtonSettingsTests \
             -only-testing:TrioTests/MealButtonServiceTests \
             -only-testing:TrioTests/MealButtonPartsTests \
+            -only-testing:TrioTests/MealButtonTextTests \
             -only-testing:TrioTests/MealButtonStoreReaderTests \
             -only-testing:TrioTests/MealButtonWiringTests \
+            -only-testing:TrioTests/MealButtonNoteQueueTests \
             2>&1 | tee test.log
 
       - name: Check that every meal-button suite ran and passed
         if: matrix.tree == 'with 0006'
         run: |
           # A misspelled -only-testing name runs nothing and still succeeds.
-          for suite in "rules" "settings" "service" "pump answer, note and stored press" "reading the store" "wiring"; do
+          for suite in "rules" "settings" "service" "texts" "pump answer, note and stored press" "reading the store" "wiring" "waiting notes"; do
             grep -F "Suite \"Meal buttons: $suite\" passed" test.log
           done
 
