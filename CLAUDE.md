@@ -34,6 +34,9 @@ build/signing issues — not to write app features.
   retried, and the press is stored before the bolus is sent. This patch gives insulin: any change to it needs an
   independent verifier and Michael's OK before it reaches `dev`. Keep its hunks clear of lines 0001-0005 add, because
   `git apply --check` tests every patch against the unpatched file.
+  Every text it shows is a `MealButtonText` case with a Dutch translation in its own table `MealButtons.xcstrings`.
+  Every press leaves one Nightscout note, kept in a file until a 2xx answer; that queue only sends notes and must never
+  reach the pump or the result of a press.
 
 `build_trio.yml` applies them with `git apply ./patches/*`. When the weekly upstream sync makes a patch stop applying,
 `.github/workflows/patch_guard.yml` fails right after the sync and the build fails at "Customize Trio" (before anything
