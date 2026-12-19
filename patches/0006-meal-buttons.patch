@@ -1,0 +1,2826 @@
+Meal buttons: two buttons on the home screen that give a fixed bolus and start a temporary target.
+
+Fork-only patch (see CLAUDE.md), applied by build_trio.yml via `git apply ./patches/*` on top of 0001-0005 and
+guarded by .github/workflows/patch_guard.yml. Off by default, and a button without values is disabled. This patch
+gives insulin: any change to it needs an independent verifier and the owner's OK before it reaches dev.
+
+diff --git a/Trio/Sources/Assemblies/ServiceAssembly.swift b/Trio/Sources/Assemblies/ServiceAssembly.swift
+index 644de74ea..2202dd550 100644
+--- a/Trio/Sources/Assemblies/ServiceAssembly.swift
++++ b/Trio/Sources/Assemblies/ServiceAssembly.swift
+@@ -30,6 +30,8 @@ final class ServiceAssembly: Assembly {
+         container.register(MealTimeReminderService.self) { r in BaseMealTimeReminderService(resolver: r) }
+             .inObjectScope(.container)
+         container.register(BolusSafetyValidator.self) { r in BaseBolusSafetyValidator(resolver: r) }
++        container.register(MealButtonService.self) { r in MealButtonService(resolver: r) }
++            .inObjectScope(.container)
+         container.register(CarbEntryMutationService.self) { r in BaseCarbEntryMutationService(resolver: r) }
+             .inObjectScope(.container)
+         container.register(AdjustmentManager.self) { r in BaseAdjustmentManager(resolver: r) }
+diff --git a/Trio/Sources/Models/MealButtonSettings.swift b/Trio/Sources/Models/MealButtonSettings.swift
+new file mode 100644
+index 000000000..d0045fb66
+--- /dev/null
++++ b/Trio/Sources/Models/MealButtonSettings.swift
+@@ -0,0 +1,156 @@
++import Foundation
++
++/// The two meal buttons on the home screen.
++enum MealButton: String, Codable, CaseIterable, Identifiable, Sendable {
++    case small
++    case large
++
++    var id: String { rawValue }
++
++    var title: String {
++        switch self {
++        case .small: return String(localized: "Small meal")
++        case .large: return String(localized: "Large meal")
++        }
++    }
++}
++
++/// What one button does. Nil means not set: the button is then disabled. Glucose in mg/dL.
++struct MealButtonValues: Equatable, Sendable {
++    var bolus: Decimal?
++    var target: Decimal?
++    /// Minutes.
++    var duration: Decimal
++    /// The bolus is refused, never reduced, when it is above this.
++    var maxBolus: Decimal?
++}
++
++/// The limits of the checks, shared by both buttons. Glucose in mg/dL, times in minutes.
++struct MealButtonLimits: Equatable, Sendable {
++    var headingLowGlucose: Decimal = 70
++    var headingLowMinutes: Decimal = 15
++    var fallingCeiling: Decimal = 180
++    /// Per 5 minutes.
++    var fallingRate: Decimal = 9
++    var sensorAge: Decimal = 10
++    var loopAge: Decimal = 15
++    var cooldown: Decimal = 120
++
++    /// Every limit within its fixed range, so that no stored value can switch a check off.
++    var clamped: MealButtonLimits {
++        MealButtonLimits(
++            headingLowGlucose: MealButtonRange.headingLowGlucose.clamp(headingLowGlucose),
++            headingLowMinutes: MealButtonRange.headingLowMinutes.clamp(headingLowMinutes),
++            fallingCeiling: MealButtonRange.fallingCeiling.clamp(fallingCeiling),
++            fallingRate: MealButtonRange.fallingRate.clamp(fallingRate),
++            sensorAge: MealButtonRange.sensorAge.clamp(sensorAge),
++            loopAge: MealButtonRange.loopAge.clamp(loopAge),
++            cooldown: MealButtonRange.cooldown.clamp(cooldown)
++        )
++    }
++}
++
++/// The fixed range of each setting.
++struct MealButtonRange: Sendable {
++    let min: Decimal
++    let max: Decimal
++
++    func contains(_ value: Decimal) -> Bool { value >= min && value <= max }
++
++    func clamp(_ value: Decimal) -> Decimal {
++        if value.isNaN { return min }
++        return Swift.min(Swift.max(value, min), max)
++    }
++
++    /// Every `step` from `min` to `max`.
++    func values(step: Decimal) -> [Decimal] {
++        var values: [Decimal] = []
++        var value = min
++        while value <= max {
++            values.append(value)
++            value += step
++        }
++        return values
++    }
++
++    static let bolusStep = Decimal(5) / 100
++    /// Bolus and hard maximum.
++    static let bolus = MealButtonRange(min: bolusStep, max: 2)
++    static let target = MealButtonRange(min: 79, max: 144)
++    static let duration = MealButtonRange(min: 15, max: 120)
++    static let headingLowGlucose = MealButtonRange(min: 63, max: 90)
++    static let headingLowMinutes = MealButtonRange(min: 10, max: 30)
++    static let fallingCeiling = MealButtonRange(min: 144, max: 270)
++    static let fallingRate = MealButtonRange(min: 4, max: 18)
++    static let sensorAge = MealButtonRange(min: 6, max: 15)
++    static let loopAge = MealButtonRange(min: 10, max: 30)
++    static let cooldown = MealButtonRange(min: 60, max: 360)
++}
++
++struct MealButtonSettings: Equatable, Sendable {
++    var isEnabled: Bool
++    var small: MealButtonValues
++    var large: MealButtonValues
++    var limits: MealButtonLimits
++
++    subscript(button: MealButton) -> MealButtonValues {
++        get { button == .small ? small : large }
++        set {
++            switch button {
++            case .small: small = newValue
++            case .large: large = newValue
++            }
++        }
++    }
++}
++
++extension TrioSettings {
++    /// The meal-button settings, stored as separate keys so that the settings upload carries each by name.
++    var mealButtons: MealButtonSettings {
++        get {
++            MealButtonSettings(
++                isEnabled: mealButtonsEnabled,
++                small: MealButtonValues(
++                    bolus: mealButtonSmallBolus,
++                    target: mealButtonSmallTarget,
++                    duration: mealButtonSmallDuration,
++                    maxBolus: mealButtonSmallMaxBolus
++                ),
++                large: MealButtonValues(
++                    bolus: mealButtonLargeBolus,
++                    target: mealButtonLargeTarget,
++                    duration: mealButtonLargeDuration,
++                    maxBolus: mealButtonLargeMaxBolus
++                ),
++                limits: MealButtonLimits(
++                    headingLowGlucose: mealButtonHeadingLowGlucose,
++                    headingLowMinutes: mealButtonHeadingLowMinutes,
++                    fallingCeiling: mealButtonFallingCeiling,
++                    fallingRate: mealButtonFallingRate,
++                    sensorAge: mealButtonSensorAge,
++                    loopAge: mealButtonLoopAge,
++                    cooldown: mealButtonCooldown
++                ).clamped
++            )
++        }
++        set {
++            let limits = newValue.limits.clamped
++            mealButtonsEnabled = newValue.isEnabled
++            mealButtonSmallBolus = newValue.small.bolus
++            mealButtonSmallTarget = newValue.small.target
++            mealButtonSmallDuration = newValue.small.duration
++            mealButtonSmallMaxBolus = newValue.small.maxBolus
++            mealButtonLargeBolus = newValue.large.bolus
++            mealButtonLargeTarget = newValue.large.target
++            mealButtonLargeDuration = newValue.large.duration
++            mealButtonLargeMaxBolus = newValue.large.maxBolus
++            mealButtonHeadingLowGlucose = limits.headingLowGlucose
++            mealButtonHeadingLowMinutes = limits.headingLowMinutes
++            mealButtonFallingCeiling = limits.fallingCeiling
++            mealButtonFallingRate = limits.fallingRate
++            mealButtonSensorAge = limits.sensorAge
++            mealButtonLoopAge = limits.loopAge
++            mealButtonCooldown = limits.cooldown
++        }
++    }
++}
+diff --git a/Trio/Sources/Models/TrioSettings.swift b/Trio/Sources/Models/TrioSettings.swift
+index 36b898c30..a32a0ed3c 100644
+--- a/Trio/Sources/Models/TrioSettings.swift
++++ b/Trio/Sources/Models/TrioSettings.swift
+@@ -97,6 +97,25 @@ struct TrioSettings: JSON, Equatable, Encodable {
+     var homeStatsPanelRange: HomeStatsPanelRange = .today
+     var requireAdjustmentsConfirmation: Bool = false
+ 
++    /// Meal buttons on the home screen (see `MealButtonSettings`). Glucose in mg/dL, times in minutes. A button without
++    /// a bolus, a target or a hard maximum is disabled.
++    var mealButtonsEnabled: Bool = false
++    var mealButtonSmallBolus: Decimal? = nil
++    var mealButtonSmallTarget: Decimal? = nil
++    var mealButtonSmallDuration: Decimal = 30
++    var mealButtonSmallMaxBolus: Decimal? = nil
++    var mealButtonLargeBolus: Decimal? = nil
++    var mealButtonLargeTarget: Decimal? = nil
++    var mealButtonLargeDuration: Decimal = 30
++    var mealButtonLargeMaxBolus: Decimal? = nil
++    var mealButtonHeadingLowGlucose: Decimal = MealButtonLimits().headingLowGlucose
++    var mealButtonHeadingLowMinutes: Decimal = MealButtonLimits().headingLowMinutes
++    var mealButtonFallingCeiling: Decimal = MealButtonLimits().fallingCeiling
++    var mealButtonFallingRate: Decimal = MealButtonLimits().fallingRate
++    var mealButtonSensorAge: Decimal = MealButtonLimits().sensorAge
++    var mealButtonLoopAge: Decimal = MealButtonLimits().loopAge
++    var mealButtonCooldown: Decimal = MealButtonLimits().cooldown
++
+     /// Selected Garmin watchface (Trio or SwissAlpine)
+     var garminWatchface: GarminWatchface = .trio
+     var garminDatafield: GarminDatafield = .none
+@@ -438,6 +457,45 @@ extension TrioSettings: Decodable {
+             settings.requireAdjustmentsConfirmation = requireAdjustmentsConfirmation
+         }
+ 
++        if let mealButtonsEnabled = try? container.decode(Bool.self, forKey: .mealButtonsEnabled) {
++            settings.mealButtonsEnabled = mealButtonsEnabled
++        }
++
++        settings.mealButtonSmallBolus = try? container.decode(Decimal.self, forKey: .mealButtonSmallBolus)
++        settings.mealButtonSmallTarget = try? container.decode(Decimal.self, forKey: .mealButtonSmallTarget)
++        settings.mealButtonSmallMaxBolus = try? container.decode(Decimal.self, forKey: .mealButtonSmallMaxBolus)
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonSmallDuration) {
++            settings.mealButtonSmallDuration = value
++        }
++        settings.mealButtonLargeBolus = try? container.decode(Decimal.self, forKey: .mealButtonLargeBolus)
++        settings.mealButtonLargeTarget = try? container.decode(Decimal.self, forKey: .mealButtonLargeTarget)
++        settings.mealButtonLargeMaxBolus = try? container.decode(Decimal.self, forKey: .mealButtonLargeMaxBolus)
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonLargeDuration) {
++            settings.mealButtonLargeDuration = value
++        }
++
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonHeadingLowGlucose) {
++            settings.mealButtonHeadingLowGlucose = MealButtonRange.headingLowGlucose.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonHeadingLowMinutes) {
++            settings.mealButtonHeadingLowMinutes = MealButtonRange.headingLowMinutes.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonFallingCeiling) {
++            settings.mealButtonFallingCeiling = MealButtonRange.fallingCeiling.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonFallingRate) {
++            settings.mealButtonFallingRate = MealButtonRange.fallingRate.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonSensorAge) {
++            settings.mealButtonSensorAge = MealButtonRange.sensorAge.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonLoopAge) {
++            settings.mealButtonLoopAge = MealButtonRange.loopAge.clamp(value)
++        }
++        if let value = try? container.decode(Decimal.self, forKey: .mealButtonCooldown) {
++            settings.mealButtonCooldown = MealButtonRange.cooldown.clamp(value)
++        }
++
+         if let garminWatchface = try? container.decode(GarminWatchface.self, forKey: .garminWatchface) {
+             settings.garminWatchface = garminWatchface
+         }
+diff --git a/Trio/Sources/Modules/Home/View/HomeLayout.swift b/Trio/Sources/Modules/Home/View/HomeLayout.swift
+index cfb4805ef..85cddd073 100644
+--- a/Trio/Sources/Modules/Home/View/HomeLayout.swift
++++ b/Trio/Sources/Modules/Home/View/HomeLayout.swift
+@@ -7,6 +7,8 @@ enum HomeLayout {
+     static let headerHeight: CGFloat = 172
+     /// meal panel slot (IOB / COB / delivery rate)
+     static let mealSlotHeight: CGFloat = 44
++    /// slot of the two meal buttons, only while they are switched on
++    static let mealButtonRowHeight: CGFloat = 44
+     /// shared slot for adjustment panel and bolus progress (was 8% of screen height)
+     static let bottomPanelHeight: CGFloat = 60
+     /// stats banner slot below the adjustment panel (multi-use panel later)
+diff --git a/Trio/Sources/Modules/Home/View/HomeRootView.swift b/Trio/Sources/Modules/Home/View/HomeRootView.swift
+index 56d05028f..e6d73bab9 100644
+--- a/Trio/Sources/Modules/Home/View/HomeRootView.swift
++++ b/Trio/Sources/Modules/Home/View/HomeRootView.swift
+@@ -36,6 +36,7 @@ extension Home {
+         @State var showManualGlucose: Bool = false
+         @State var showReleaseNotes: Bool = false
+         @ObservedObject var releaseNotesService = ReleaseNotesService.shared
++        @ObservedObject var mealButtons = MealButtonService.shared
+         // Pull-down-to-force-loop (see HomeRootView+Refresh.swift)
+         @State var pullOffset: CGFloat = 0
+         @State var isRefreshArmed = false
+@@ -75,7 +76,8 @@ extension Home {
+         @ViewBuilder func mainChart(geo: GeometryProxy) -> some View {
+             // the chart is the only flexible zone: it takes what the fixed slots leave over
+             let chartHeight = max(
+-                geo.size.height - HomeLayout.headerHeight - HomeLayout.mealSlotHeight - HomeLayout.bottomZoneHeight,
++                geo.size.height - HomeLayout.headerHeight - HomeLayout.mealSlotHeight - HomeLayout.bottomZoneHeight
++                    - (mealButtons.isEnabled ? HomeLayout.mealButtonRowHeight : 0),
+                 HomeLayout.chartMinHeight
+             )
+             ZStack {
+@@ -270,6 +272,11 @@ extension Home {
+                     .animation(ChartSelectionLookup.readoutFade, value: isChartReadoutVisible)
+                     .task(id: chartSelection) { await updateChartReadout() }
+ 
++                if mealButtons.isEnabled {
++                    MealButtonRow(service: mealButtons, units: state.units)
++                        .frame(height: HomeLayout.mealButtonRowHeight)
++                }
++
+                 mainChart(geo: geo)
+             }
+             .frame(maxWidth: .infinity)
+diff --git a/Trio/Sources/Modules/MealButtons/MealButtonRow.swift b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
+new file mode 100644
+index 000000000..ed080fcaa
+--- /dev/null
++++ b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
+@@ -0,0 +1,134 @@
++import SwiftUI
++
++/// The two meal buttons on the home screen.
++struct MealButtonRow: View {
++    @ObservedObject var service: MealButtonService
++    let units: GlucoseUnits
++
++    var body: some View {
++        HStack(spacing: 10) {
++            ForEach(MealButton.allCases) { button in
++                Button {
++                    Task { await service.press(button) }
++                } label: {
++                    HStack(spacing: 6) {
++                        if isWorking(on: button) {
++                            ProgressView().controlSize(.small)
++                        } else {
++                            Image(systemName: "fork.knife")
++                                .font(.system(size: button == .small ? 12 : 16, weight: .semibold))
++                        }
++                        Text(button.title)
++                            .font(.subheadline).fontWeight(.semibold)
++                            .lineLimit(1)
++                            .minimumScaleFactor(0.7)
++                    }
++                    .frame(maxWidth: .infinity, maxHeight: .infinity)
++                    .background(Color.insulin.opacity(0.2), in: Capsule())
++                    .contentShape(Capsule())
++                }
++                .buttonStyle(.plain)
++                .disabled(service.disabled[button] != nil || service.phase.isBusy)
++                .opacity(service.disabled[button] != nil ? 0.4 : 1)
++            }
++        }
++        .padding(.horizontal)
++        .padding(.vertical, 3)
++        .onAppear { service.refresh() }
++        .sheet(isPresented: Binding(
++            get: { service.isSheetPresented },
++            set: { if !$0 { service.sheetClosed() } }
++        )) {
++            MealButtonSheet(service: service, units: units)
++                .presentationDetents([.medium])
++        }
++    }
++
++    private func isWorking(on button: MealButton) -> Bool {
++        switch service.phase {
++        case let .checking(busy): return busy == button
++        case let .authenticating(plan),
++             let .sending(plan): return plan.button == button
++        default: return false
++        }
++    }
++}
++
++/// The confirm screen, and after it the progress and the result of the same press.
++struct MealButtonSheet: View {
++    @ObservedObject var service: MealButtonService
++    let units: GlucoseUnits
++
++    var body: some View {
++        VStack(spacing: 20) {
++            switch service.phase {
++            case let .confirming(plan):
++                Text(plan.button.title).font(.title2).bold()
++                details(plan)
++                Button { service.confirm() } label: {
++                    Text("Give \(plan.bolus.formatted(.insulin)) U").frame(maxWidth: .infinity)
++                }
++                .buttonStyle(.borderedProminent)
++                .controlSize(.large)
++                closeButton("Cancel")
++            case let .authenticating(plan):
++                Text(plan.button.title).font(.title2).bold()
++                details(plan)
++                ProgressView()
++            case let .sending(plan):
++                Text(plan.button.title).font(.title2).bold()
++                details(plan)
++                ProgressView("Sending the bolus to the pump")
++                closeButton("Hide")
++            case let .finished(button, outcome):
++                Text(button.title).font(.title2).bold()
++                result(outcome)
++                closeButton("OK")
++            case .checking,
++                 .idle:
++                ProgressView()
++            }
++        }
++        .multilineTextAlignment(.center)
++        .padding(24)
++    }
++
++    private func details(_ plan: MealButtonPlan) -> some View {
++        VStack(spacing: 8) {
++            LabeledContent("Bolus", value: "\(plan.bolus.formatted(.insulin)) U")
++            LabeledContent("Temporary target", value: plan.target.formatted(withUnits: units))
++            LabeledContent("Duration", value: String(localized: "\(plan.duration.formatted()) min"))
++        }
++    }
++
++    @ViewBuilder private func result(_ outcome: MealButtonService.Outcome) -> some View {
++        switch outcome {
++        case let .blocked(message):
++            Label("No bolus given", systemImage: "hand.raised.fill").font(.headline)
++            Text(message)
++        case let .given(plan, isTargetSet):
++            if isTargetSet {
++                Label("Bolus given", systemImage: "checkmark.circle.fill").font(.headline)
++                details(plan)
++            } else {
++                Label("Bolus given, target not set", systemImage: "exclamationmark.triangle.fill").font(.headline)
++                Text(
++                    "The bolus of \(plan.bolus.formatted(.insulin)) U was given, but the temporary target could not be started. Do not press again."
++                )
++            }
++        case let .failed(message):
++            Label("Bolus failed", systemImage: "xmark.octagon.fill").font(.headline)
++            Text(message)
++            Text("The temporary target was not set. Check the pump history before trying again.")
++        case .uncertain:
++            Label("Bolus uncertain", systemImage: "exclamationmark.triangle.fill").font(.headline)
++            Text("The bolus may have been delivered. Check the pump history. The temporary target was not set.")
++        }
++    }
++
++    private func closeButton(_ title: LocalizedStringKey) -> some View {
++        Button { service.sheetClosed() } label: { Text(title).frame(maxWidth: .infinity) }
++            .buttonStyle(.bordered)
++            .controlSize(.large)
++    }
++}
+diff --git a/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
+new file mode 100644
+index 000000000..58746ae7b
+--- /dev/null
++++ b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
+@@ -0,0 +1,121 @@
++import SwiftUI
++
++/// Settings → Treatments → Meal buttons. Changes are kept in a draft and stored together after Face ID or the passcode.
++struct MealButtonSettingsView: View {
++    @ObservedObject private var service = MealButtonService.shared
++    @State private var draft = MealButtonService.shared.currentSettings
++    @State private var isSaving = false
++    @State private var isRefused = false
++
++    private var units: GlucoseUnits { TrioApp.resolver.resolve(SettingsManager.self)!.settings.units }
++
++    var body: some View {
++        Form {
++            Section(
++                footer: Text(
++                    "Shows two buttons on the home screen. A press gives a fixed bolus and starts a temporary target, after a confirm screen and Face ID or the passcode. No carbs are stored."
++                )
++            ) {
++                Toggle("Show the meal buttons", isOn: $draft.isEnabled)
++            }
++
++            ForEach(MealButton.allCases) { button in
++                Section(
++                    header: Text(button.title),
++                    footer: service.disabled[button].map {
++                        Text("Disabled: \($0.message(limits: service.currentSettings.limits, units: units))")
++                    }
++                ) {
++                    optionalPicker("Bolus", $draft[button].bolus, bolusOptions, format: insulin)
++                    optionalPicker("Hard maximum bolus", $draft[button].maxBolus, bolusOptions, format: insulin)
++                    optionalPicker("Temporary target", $draft[button].target, targetOptions, format: glucose)
++                    picker("Duration", $draft[button].duration, MealButtonRange.duration.values(step: 5), format: minutes)
++                }
++            }
++
++            Section(
++                header: Text("When a button is blocked"),
++                footer: Text("These checks cannot be switched off. Glucose below the normal target always blocks.")
++            ) {
++                picker(
++                    "Heading below", $draft.limits.headingLowGlucose,
++                    glucoseOptions(MealButtonRange.headingLowGlucose, mgdLStep: 1), format: glucose
++                )
++                picker("Within", $draft.limits.headingLowMinutes, MealButtonRange.headingLowMinutes.values(step: 5), format: minutes)
++                picker(
++                    "Falling, when below", $draft.limits.fallingCeiling,
++                    glucoseOptions(MealButtonRange.fallingCeiling, mgdLStep: 6), format: glucose
++                )
++                picker(
++                    "Fall in 5 minutes above", $draft.limits.fallingRate,
++                    glucoseOptions(MealButtonRange.fallingRate, mgdLStep: 1), format: glucose
++                )
++                picker("Sensor reading older than", $draft.limits.sensorAge, MealButtonRange.sensorAge.values(step: 1), format: minutes)
++                picker("Last loop older than", $draft.limits.loopAge, MealButtonRange.loopAge.values(step: 1), format: minutes)
++                picker("Time between presses", $draft.limits.cooldown, MealButtonRange.cooldown.values(step: 30), format: minutes)
++            }
++
++            Section(footer: isRefused ? Text("Not saved: Face ID or the passcode was not confirmed.") : nil) {
++                Button("Save") { save() }
++                    .disabled(isSaving || draft == service.currentSettings)
++            }
++        }
++        .navigationTitle("Meal buttons")
++        .onAppear { service.refresh() }
++    }
++
++    private func save() {
++        isSaving = true
++        Task { @MainActor in
++            isRefused = !(await service.saveSettings(draft))
++            isSaving = false
++        }
++    }
++
++    // MARK: Pickers
++
++    private var bolusOptions: [Decimal] { MealButtonRange.bolus.values(step: MealButtonRange.bolusStep) }
++    private var targetOptions: [Decimal] { glucoseOptions(MealButtonRange.target, mgdLStep: 1) }
++
++    /// In mg/dL; with mmol/L as the display unit every 0.1 mmol/L.
++    private func glucoseOptions(_ range: MealButtonRange, mgdLStep: Decimal) -> [Decimal] {
++        guard units == .mmolL else { return range.values(step: mgdLStep) }
++        return MealButtonRange(min: range.min.asMmolL, max: range.max.asMmolL)
++            .values(step: Decimal(1) / 10)
++            .map(\.asMgdL)
++            .filter(range.contains)
++    }
++
++    private func insulin(_ value: Decimal) -> String { value.formatted(.insulin) + " U" }
++    private func glucose(_ value: Decimal) -> String { value.formatted(withUnits: units) }
++    private func minutes(_ value: Decimal) -> String { String(localized: "\(value.formatted()) min") }
++
++    private func picker(
++        _ title: LocalizedStringKey,
++        _ value: Binding<Decimal>,
++        _ options: [Decimal],
++        format: @escaping (Decimal) -> String
++    ) -> some View {
++        Picker(title, selection: value) {
++            ForEach(Self.including(value.wrappedValue, in: options), id: \.self) { Text(format($0)).tag($0) }
++        }
++    }
++
++    private func optionalPicker(
++        _ title: LocalizedStringKey,
++        _ value: Binding<Decimal?>,
++        _ options: [Decimal],
++        format: @escaping (Decimal) -> String
++    ) -> some View {
++        Picker(title, selection: value) {
++            Text("Not set").tag(Decimal?.none)
++            ForEach(Self.including(value.wrappedValue, in: options), id: \.self) { Text(format($0)).tag(Decimal?.some($0)) }
++        }
++    }
++
++    /// The stored value is always among the options, so that the picker can show it.
++    private static func including(_ value: Decimal?, in options: [Decimal]) -> [Decimal] {
++        guard let value, !options.contains(value) else { return options }
++        return (options + [value]).sorted()
++    }
++}
+diff --git a/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift b/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
+index 192055370..b7571cfbb 100644
+--- a/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
++++ b/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
+@@ -16,6 +16,7 @@ struct TreatmentsSettingsView: BaseView {
+                 Text("Bolus Calculator").navigationLink(to: .bolusCalculatorConfig, from: self)
+                 Text("Quick-Pick Treatments").navigationLink(to: .quickPickTreatmentsConfig, from: self)
+                 Text("Meal Settings").navigationLink(to: .mealSettings, from: self)
++                NavigationLink("Meal buttons") { MealButtonSettingsView() }
+             }
+             .listRowBackground(Color.chart)
+         }
+diff --git a/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift b/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift
+new file mode 100644
+index 000000000..473ac72b0
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift
+@@ -0,0 +1,206 @@
++import CoreData
++import Foundation
++import LoopKit
++import LoopKitUI
++import Swinject
++
++/// Reads from, and acts through, the same services as the rest of the app.
++final class LiveMealButtonAccess: MealButtonAccess, Injectable {
++    @Injected() private var settingsManager: SettingsManager!
++    @Injected() private var storage: FileStorage!
++    @Injected() private var iobService: IOBService!
++    @Injected() private var apsManager: APSManager!
++    @Injected() private var tempTargetsStorage: TempTargetsStorage!
++    @Injected() private var adjustmentManager: AdjustmentManager!
++    @Injected() private var unlockManager: UnlockManager!
++
++    private let makeContext: () -> NSManagedObjectContext
++
++    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil) {
++        makeContext = contextProvider ?? { CoreDataStack.shared.newTaskContext() }
++        injectServices(resolver)
++    }
++
++    func snapshot(for button: MealButton) async -> MealButtonSnapshot {
++        let now = Date()
++        var glucose: (sensor: [MealButtonReading], manual: [MealButtonReading])?
++        var isTempTargetActive: Bool?
++        do {
++            glucose = try await MealButtonStoreReader.glucose(in: makeContext(), now: now)
++            isTempTargetActive = try await MealButtonStoreReader.isTempTargetActive(in: makeContext(), now: now)
++        } catch {
++            warning(.bolus, "Meal button: reading the stored data failed", error: error)
++        }
++
++        let settings = settingsManager.settings
++        let limits = doseLimits()
++        return MealButtonSnapshot(
++            settings: settings.mealButtons,
++            units: settings.units,
++            isSmoothingOn: settings.smoothGlucose,
++            readings: glucose?.sensor,
++            manualReadings: glucose?.manual,
++            normalTarget: Self.normalTarget(in: storage.retrieve(OpenAPS.Settings.bgTargets, as: BGTargets.self), at: now),
++            iob: iobService.currentIOB,
++            maxBolus: limits.maxBolus,
++            maxIOB: limits.maxIOB,
++            lastLoop: apsManager.lastLoopDate,
++            pump: settings.mealButtons[button].bolus.flatMap(pump(for:)),
++            isTempTargetActive: isTempTargetActive
++        )
++    }
++
++    /// The scheduled target in mg/dL. Nil without a stored schedule: the defaults other screens fall back to are not the
++    /// user's target.
++    static func normalTarget(in targets: BGTargets?, at date: Date) -> Decimal? {
++        guard let targets, let target = targets.currentTarget(at: date) else { return nil }
++        return targets.units == .mmolL ? target.asMgdL : target
++    }
++
++    /// Max bolus comes from the stored file itself, because `SettingsManager.pumpSettings` falls back to a default.
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?) {
++        (
++            storage.retrieve(OpenAPS.Settings.settings, as: PumpSettings.self)?.maxBolus,
++            settingsManager.preferences.maxIOB
++        )
++    }
++
++    func settings() -> MealButtonSettings { settingsManager.settings.mealButtons }
++
++    func writeSettings(_ settings: MealButtonSettings) {
++        settingsManager.settings.mealButtons = settings
++    }
++
++    private func pump(for bolus: Decimal) -> MealButtonPump? {
++        guard let pump = apsManager.pumpManager else { return nil }
++        let status = pump.status.pumpStatus
++        // The same rounding, of the same number, as `APSManager.enactBolus` does.
++        let rounded = pump.roundToSupportedBolusVolume(units: Self.units(bolus))
++        return MealButtonPump(
++            roundedBolus: Decimal(rounded).rounded(scale: 3),
++            isSuspended: status.suspended,
++            isBolusing: status.bolusing,
++            reservoir: pump.currentReservoir
++        )
++    }
++
++    private static func units(_ bolus: Decimal) -> Double {
++        Double(truncating: bolus as NSNumber)
++    }
++
++    func unlock() async throws -> Bool {
++        try await unlockManager.unlock()
++    }
++
++    func enactBolus(_ configuredBolus: Decimal) async -> MealButtonBolusResult {
++        let apsManager = self.apsManager!
++        return await MealButtonBolusCall.run { completion in
++            await apsManager.enactBolus(amount: Self.units(configuredBolus), isSMB: false, completion: completion)
++        }
++    }
++
++    /// Stored disabled and then activated through the manager, as for a temporary target from remote control.
++    func startTempTarget(_ target: Decimal, duration: Decimal) async throws {
++        let tempTarget = TempTarget(
++            name: TempTarget.custom,
++            createdAt: Date(),
++            targetTop: target,
++            targetBottom: target,
++            duration: duration,
++            enteredBy: TempTarget.local,
++            reason: TempTarget.custom,
++            isPreset: false,
++            enabled: false,
++            halfBasalTarget: settingsManager.preferences.halfBasalExerciseTarget
++        )
++        let objectID = try await tempTargetsStorage.storeTempTarget(tempTarget: tempTarget)
++        try await adjustmentManager.activateTempTarget(.objectID(objectID), source: .app, waitForUpload: false)
++    }
++}
++
++/// One bolus command and its one answer.
++enum MealButtonBolusCall {
++    private final class Once: @unchecked Sendable {
++        private let lock = NSLock()
++        private var isClaimed = false
++
++        func claim() -> Bool {
++            lock.lock()
++            defer { lock.unlock() }
++            if isClaimed { return false }
++            isClaimed = true
++            return true
++        }
++    }
++
++    /// The first answer counts. No answer within `timeout`, or a command that ends without one, is uncertain. `send` is
++    /// called once and may still be running when this returns.
++    static func run(
++        timeout: TimeInterval = 180,
++        _ send: @escaping (@escaping (BolusEnactmentResult) -> Void) async -> Void
++    ) async -> MealButtonBolusResult {
++        await withCheckedContinuation { (continuation: CheckedContinuation<MealButtonBolusResult, Never>) in
++            let once = Once()
++            let answer: (MealButtonBolusResult) -> Void = { result in
++                if once.claim() { continuation.resume(returning: result) }
++            }
++            Task {
++                await send { result in answer(MealButtonBolusResult(result)) }
++                answer(.uncertain)
++            }
++            Task {
++                try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
++                answer(.uncertain)
++            }
++        }
++    }
++}
++
++extension MealButtonBolusResult {
++    init(_ result: BolusEnactmentResult) {
++        switch result {
++        case .enacted: self = .enacted
++        case let .failed(message, _): self = .failed(message: message)
++        case .uncertainDelivery: self = .uncertain
++        }
++    }
++}
++
++/// Reads what the checks need straight from the store, not from what a screen has loaded.
++enum MealButtonStoreReader {
++    /// Readings of the last half hour, newest first, including any dated in the future.
++    static func glucose(
++        in context: NSManagedObjectContext,
++        now: Date
++    ) async throws -> (sensor: [MealButtonReading], manual: [MealButtonReading]) {
++        try await context.perform {
++            let request: NSFetchRequest<GlucoseStored> = GlucoseStored.fetchRequest()
++            request.predicate = NSPredicate.glucose(since: now.addingTimeInterval(-30 * 60))
++            request.sortDescriptors = [NSSortDescriptor(key: "date", ascending: false)]
++            var sensor: [MealButtonReading] = []
++            var manual: [MealButtonReading] = []
++            for row in try context.fetch(request) {
++                guard let date = row.date else { continue }
++                let reading = MealButtonReading(
++                    date: date,
++                    raw: Decimal(Int(row.glucose)),
++                    smoothed: row.smoothedGlucose?.decimalValue
++                )
++                if row.isManual { manual.append(reading) } else { sensor.append(reading) }
++            }
++            return (sensor, manual)
++        }
++    }
++
++    static func isTempTargetActive(in context: NSManagedObjectContext, now: Date) async throws -> Bool {
++        try await context.perform {
++            let request: NSFetchRequest<TempTargetStored> = TempTargetStored.fetchRequest()
++            request.predicate = NSPredicate.lastActiveTempTarget
++            return try context.fetch(request).contains { row in
++                // A row stays enabled for a while after its time is up.
++                guard let start = row.date, let minutes = row.duration?.doubleValue, minutes > 0 else { return true }
++                return start.addingTimeInterval(minutes * 60) > now
++            }
++        }
++    }
++}
+diff --git a/Trio/Sources/Services/MealButtons/MealButtonNote.swift b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
+new file mode 100644
+index 000000000..0921bd4a8
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
+@@ -0,0 +1,123 @@
++import Foundation
++import Swinject
++
++/// The Nightscout note of one press. Glucose in mg/dL, rates per 5 minutes. It never carries a name or free text.
++struct MealButtonNote: Equatable, Sendable {
++    enum Result: String, Sendable {
++        case given
++        case blocked
++        case cancelled
++        case failed
++        case uncertain
++    }
++
++    let pressId: String
++    let button: MealButton
++    var result: Result
++    /// A `MealButtonBlock`, or one of the reasons below.
++    var reason: String?
++    var bolus: Decimal?
++    var target: Decimal?
++    var duration: Decimal?
++    /// Whether the temporary target started; nil when no bolus was confirmed.
++    var isTargetSet: Bool?
++    var measurements = MealButtonMeasurements()
++    let createdAt: Date
++
++    static let enteredBy = "trio-meal-button"
++    /// Face ID and the passcode were refused or cancelled.
++    static let authenticationReason = "authentication"
++    static let targetFailedReason = "target_failed"
++    /// The app stopped before the result of the bolus was known.
++    static let interruptedReason = "interrupted"
++
++    var text: String {
++        var text = "meal button \(button.rawValue): \(result.rawValue)"
++        if let reason { text += " (\(reason))" }
++        if let bolus { text += ", \(bolus) U" }
++        if let target, let duration { text += ", target \(target) mg/dL for \(duration) min" }
++        return text
++    }
++
++    func treatment(formatter: ISO8601DateFormatter) -> [String: Any] {
++        func number(_ value: Decimal?) -> Any {
++            guard let value else { return NSNull() }
++            return NSDecimalNumber(decimal: value)
++        }
++        return [
++            "eventType": "Note",
++            "enteredBy": Self.enteredBy,
++            "created_at": formatter.string(from: createdAt),
++            "notes": text,
++            "trioMealButton": [
++                "schemaVersion": 1,
++                "pressId": pressId,
++                "button": button.rawValue,
++                "result": result.rawValue,
++                "reason": reason ?? NSNull(),
++                "bolus": number(bolus),
++                "target": number(target),
++                "duration": number(duration),
++                "targetSet": isTargetSet ?? NSNull(),
++                "units": "mg/dl",
++                "glucose": number(measurements.glucose),
++                "smoothedGlucose": number(measurements.smoothed),
++                "rate5min": number(measurements.rate),
++                "smoothedRate5min": number(measurements.smoothedRate),
++                "iob": number(measurements.iob)
++            ] as [String: Any]
++        ]
++    }
++}
++
++protocol MealButtonNoteSink: AnyObject {
++    /// Never throws and never waits for the upload.
++    func post(_ note: MealButtonNote)
++}
++
++/// Posts the notes to Nightscout in the background.
++final class NightscoutMealButtonNoteSink: MealButtonNoteSink, Injectable {
++    @Injected() private var keychain: Keychain!
++    @Injected() private var settingsManager: SettingsManager!
++
++    init(resolver: Resolver) {
++        injectServices(resolver)
++    }
++
++    func post(_ note: MealButtonNote) {
++        info(.bolus, "Meal button note: \(note.text)")
++        let keychain = self.keychain!
++        let settingsManager = self.settingsManager!
++        Task.detached(priority: .utility) {
++            guard settingsManager.settings.isUploadEnabled,
++                  let urlString = keychain.getValue(String.self, forKey: NightscoutConfig.Config.urlKey),
++                  let url = URL(string: urlString),
++                  let secret = keychain.getValue(String.self, forKey: NightscoutConfig.Config.secretKey)
++            else { return }
++            var components = URLComponents()
++            components.scheme = url.scheme
++            components.host = url.host
++            components.port = url.port
++            components.path = "/api/v1/treatments.json"
++            let formatter = ISO8601DateFormatter()
++            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
++            guard let requestURL = components.url,
++                  let body = try? JSONSerialization.data(withJSONObject: [note.treatment(formatter: formatter)])
++            else { return }
++            var request = URLRequest(url: requestURL)
++            request.httpMethod = "POST"
++            request.timeoutInterval = 60
++            request.addValue("application/json", forHTTPHeaderField: "Content-Type")
++            request.addValue(secret.sha1(), forHTTPHeaderField: "api-secret")
++            request.httpBody = body
++            do {
++                let (_, response) = try await URLSession.shared.data(for: request)
++                if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
++                    warning(.nightscout, "Meal button note upload failed with status \(http.statusCode)")
++                }
++            } catch {
++                warning(.nightscout, "Meal button note upload failed", error: error)
++            }
++        }
++    }
++}
+diff --git a/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
+new file mode 100644
+index 000000000..421852630
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
+@@ -0,0 +1,76 @@
++import Foundation
++
++/// A press whose bolus was about to be sent. Stored before the command goes to the pump.
++struct MealButtonPress: Codable, Equatable, Sendable {
++    let id: String
++    let button: MealButton
++    let bolus: Decimal
++    /// mg/dL.
++    let target: Decimal
++    /// Minutes.
++    let duration: Decimal
++    let date: Date
++    /// False until the result is known and reported. Still false at the next launch: the app stopped in between.
++    var isResolved: Bool
++}
++
++protocol MealButtonPressStore: AnyObject {
++    func lastPress() -> MealButtonLastPress
++    /// The stored press, or nil when there is none or it cannot be read.
++    func load() -> MealButtonPress?
++    /// True only when the press was written and read back.
++    func save(_ press: MealButtonPress) -> Bool
++    func clear()
++}
++
++final class FileMealButtonPressStore: MealButtonPressStore {
++    private let url: URL
++
++    init(directory: URL? = nil) {
++        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++        url = base.appendingPathComponent("MealButtons", isDirectory: true).appendingPathComponent("last-press.json")
++    }
++
++    func lastPress() -> MealButtonLastPress {
++        let data: Data
++        do {
++            data = try Data(contentsOf: url)
++        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
++            return .never
++        } catch {
++            warning(.bolus, "Meal button: the last press cannot be read", error: error)
++            return .unavailable
++        }
++        if let press = try? JSONDecoder().decode(MealButtonPress.self, from: data) { return .at(press.date) }
++        // Damaged: something was pressed when the file was written, so its date stands in for the press.
++        warning(.bolus, "Meal button: the stored press is damaged")
++        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
++        guard let written = attributes?[.modificationDate] as? Date else { return .unavailable }
++        return .at(written)
++    }
++
++    func load() -> MealButtonPress? {
++        guard let data = try? Data(contentsOf: url) else { return nil }
++        return try? JSONDecoder().decode(MealButtonPress.self, from: data)
++    }
++
++    func save(_ press: MealButtonPress) -> Bool {
++        do {
++            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
++            try JSONEncoder().encode(press).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++        } catch {
++            warning(.bolus, "Meal button: storing the press failed", error: error)
++            return false
++        }
++        return load() == press
++    }
++
++    func clear() {
++        do {
++            try FileManager.default.removeItem(at: url)
++        } catch {
++            // The press then still counts for the time between presses, which is the safe side.
++            warning(.bolus, "Meal button: clearing the press failed", error: error)
++        }
++    }
++}
+diff --git a/Trio/Sources/Services/MealButtons/MealButtonRules.swift b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
+new file mode 100644
+index 000000000..b1ce0b020
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
+@@ -0,0 +1,326 @@
++import Foundation
++
++/// A glucose reading in mg/dL.
++struct MealButtonReading: Equatable, Sendable {
++    let date: Date
++    let raw: Decimal
++    var smoothed: Decimal?
++}
++
++struct MealButtonPump: Equatable, Sendable {
++    /// The button's bolus rounded to a volume the pump supports: what it will deliver.
++    var roundedBolus: Decimal
++    var isSuspended: Bool
++    var isBolusing: Bool
++    /// Nil when the pump reports none.
++    var reservoir: Decimal?
++}
++
++/// The last press that gave, or may have given, a bolus.
++enum MealButtonLastPress: Equatable, Sendable {
++    case never
++    case at(Date)
++    /// The stored press cannot be read.
++    case unavailable
++}
++
++/// What the app knows at the moment of a check. Nil means unknown, and unknown is a refusal.
++struct MealButtonSnapshot: Equatable, Sendable {
++    var settings: MealButtonSettings
++    var units: GlucoseUnits
++    var isSmoothingOn: Bool
++    /// Sensor readings, in any order.
++    var readings: [MealButtonReading]?
++    /// Fingerstick values entered by hand.
++    var manualReadings: [MealButtonReading]?
++    /// The profile's scheduled target at this moment, in mg/dL; never a temporary one.
++    var normalTarget: Decimal?
++    var iob: Decimal?
++    var maxBolus: Decimal?
++    var maxIOB: Decimal?
++    var lastLoop: Date?
++    var pump: MealButtonPump?
++    var isTempTargetActive: Bool?
++}
++
++struct MealButtonInputs: Equatable, Sendable {
++    var snapshot: MealButtonSnapshot
++    var lastPress: MealButtonLastPress
++    var now: Date
++}
++
++/// What a press will do, shown on the confirm screen.
++struct MealButtonPlan: Equatable, Sendable {
++    let button: MealButton
++    /// As configured; handed to the pump, which rounds it to `bolus`.
++    let configuredBolus: Decimal
++    /// What the pump delivers.
++    let bolus: Decimal
++    /// mg/dL.
++    let target: Decimal
++    /// Minutes.
++    let duration: Decimal
++}
++
++/// The values a check was made on, for the note. Glucose in mg/dL.
++struct MealButtonMeasurements: Equatable, Sendable {
++    var glucose: Decimal?
++    var smoothed: Decimal?
++    /// Change per 5 minutes; negative when falling.
++    var rate: Decimal?
++    var smoothedRate: Decimal?
++    var iob: Decimal?
++}
++
++/// Why a press is refused. The raw values are written to Nightscout.
++enum MealButtonBlock: String, Equatable, Sendable, CaseIterable {
++    case switchedOff = "off"
++    case notSet = "not_set"
++    case outOfRange = "out_of_range"
++    case aboveHardMaximum = "hard_maximum"
++    case aboveMaxBolus = "max_bolus"
++    case aboveMaxIOB = "max_iob"
++    case limitsUnknown = "limits_unknown"
++    case recentPress = "recent_press"
++    case pressUnknown = "press_unknown"
++    case pumpNotReady = "pump_not_ready"
++    case belowPumpStep = "below_pump_step"
++    case tempTargetActive = "temp_target_active"
++    case tempTargetUnknown = "temp_target_unknown"
++    case loopOld = "loop_old"
++    case loopUnknown = "loop_unknown"
++    case glucoseOld = "glucose_old"
++    case glucoseUnknown = "glucose_unknown"
++    case rateUnknown = "rate_unknown"
++    case targetUnknown = "target_unknown"
++    case low
++    case headingLow = "heading_low"
++    case falling
++    case iobUnknown = "iob_unknown"
++    /// The bolus, the target or the duration is no longer what the confirm screen showed.
++    case changed
++    /// The press could not be stored, so the time between presses could not be guarded.
++    case pressNotStored = "press_not_stored"
++}
++
++enum MealButtonDecision: Equatable, Sendable {
++    case allowed(MealButtonPlan)
++    case blocked(MealButtonBlock)
++}
++
++/// The decision whether a press may give its bolus. Pure: everything it depends on is in its arguments.
++enum MealButtonRules {
++    /// The reading the change over "the last 5 minutes" is measured from lies this many minutes before the newest one.
++    static let rateBaseline: ClosedRange<TimeInterval> = 3 ... 8
++    /// Readings at least this many minutes apart count as 5 minutes apart: sensors do not report to the second.
++    static let regularInterval: TimeInterval = 4.5
++
++    /// Problems of the settings alone, whatever the glucose: the button is disabled.
++    static func configurationBlock(
++        _ button: MealButton,
++        settings: MealButtonSettings,
++        maxBolus: Decimal?,
++        maxIOB: Decimal?
++    ) -> MealButtonBlock? {
++        guard settings.isEnabled else { return .switchedOff }
++        let values = settings[button]
++        guard let bolus = values.bolus, let target = values.target, let hardMaximum = values.maxBolus else { return .notSet }
++        guard MealButtonRange.bolus.contains(bolus),
++              MealButtonRange.bolus.contains(hardMaximum),
++              MealButtonRange.target.contains(target),
++              MealButtonRange.duration.contains(values.duration)
++        else { return .outOfRange }
++        guard let maxBolus, let maxIOB else { return .limitsUnknown }
++        if bolus > hardMaximum { return .aboveHardMaximum }
++        if bolus > maxBolus { return .aboveMaxBolus }
++        if bolus > maxIOB { return .aboveMaxIOB }
++        return nil
++    }
++
++    static func evaluate(_ button: MealButton, _ inputs: MealButtonInputs) -> MealButtonDecision {
++        let snapshot = inputs.snapshot
++        let settings = snapshot.settings
++        let limits = settings.limits.clamped
++
++        if let block = configurationBlock(
++            button,
++            settings: settings,
++            maxBolus: snapshot.maxBolus,
++            maxIOB: snapshot.maxIOB
++        ) {
++            return .blocked(block)
++        }
++        let values = settings[button]
++        guard let bolus = values.bolus, let target = values.target, let hardMaximum = values.maxBolus,
++              let maxBolus = snapshot.maxBolus, let maxIOB = snapshot.maxIOB
++        else { return .blocked(.notSet) }
++
++        switch inputs.lastPress {
++        case .never: break
++        case .unavailable: return .blocked(.pressUnknown)
++        case let .at(date):
++            // A press dated in the future (the clock was changed) also blocks.
++            if inputs.now.timeIntervalSince(date) <= seconds(limits.cooldown) { return .blocked(.recentPress) }
++        }
++
++        guard let pump = snapshot.pump, !pump.isSuspended, !pump.isBolusing else { return .blocked(.pumpNotReady) }
++        guard pump.roundedBolus > 0 else { return .blocked(.belowPumpStep) }
++        if let reservoir = pump.reservoir, reservoir < pump.roundedBolus { return .blocked(.pumpNotReady) }
++
++        guard let isTempTargetActive = snapshot.isTempTargetActive else { return .blocked(.tempTargetUnknown) }
++        guard !isTempTargetActive else { return .blocked(.tempTargetActive) }
++
++        guard let lastLoop = snapshot.lastLoop, lastLoop <= inputs.now else { return .blocked(.loopUnknown) }
++        if inputs.now.timeIntervalSince(lastLoop) > seconds(limits.loopAge) { return .blocked(.loopOld) }
++
++        if let block = glucoseBlock(inputs, limits: limits) { return .blocked(block) }
++
++        // Both the configured and the rounded amount must fit, so that rounding never passes a limit.
++        for amount in [bolus, pump.roundedBolus] {
++            if amount > hardMaximum { return .blocked(.aboveHardMaximum) }
++            switch BolusSafetyEvaluator.evaluateLimits(
++                bolusAmount: amount,
++                maxBolus: maxBolus,
++                maxIOB: maxIOB,
++                currentIOB: snapshot.iob
++            ) {
++            case .allowed: break
++            case .rejected(.exceedsMaxBolus): return .blocked(.aboveMaxBolus)
++            case .rejected(.exceedsMaxIOB): return .blocked(.aboveMaxIOB)
++            case .rejected(.iobUnavailable),
++                 .rejected(.recentBolusWithinWindow): return .blocked(.iobUnknown)
++            }
++        }
++
++        return .allowed(MealButtonPlan(
++            button: button,
++            configuredBolus: bolus,
++            bolus: pump.roundedBolus,
++            target: target,
++            duration: values.duration
++        ))
++    }
++
++    /// The checks on glucose. Raw and smoothed values both count: the one that argues against the bolus wins.
++    private static func glucoseBlock(_ inputs: MealButtonInputs, limits: MealButtonLimits) -> MealButtonBlock? {
++        let snapshot = inputs.snapshot
++        guard let readings = snapshot.readings, let manualReadings = snapshot.manualReadings,
++              let newest = latest(readings), newest.date <= inputs.now, newest.raw > 0
++        else { return .glucoseUnknown }
++        if inputs.now.timeIntervalSince(newest.date) > seconds(limits.sensorAge) { return .glucoseOld }
++        if snapshot.isSmoothingOn, usable(newest.smoothed) == nil { return .glucoseUnknown }
++        guard let target = snapshot.normalTarget, target > 0 else { return .targetUnknown }
++
++        var current = [newest.raw]
++        if snapshot.isSmoothingOn, let smoothed = usable(newest.smoothed) { current.append(smoothed) }
++        // A recent fingerstick counts as well, but never makes an old sensor reading or a change over time current.
++        current += manualReadings
++            .filter { inputs.now.timeIntervalSince($0.date) <= seconds(limits.sensorAge) }
++            .map(\.raw)
++        let lowest = current.min() ?? newest.raw
++        if lowest < target { return .low }
++
++        let measured = measurements(inputs)
++        guard let rawRate = measured.rate else { return .rateUnknown }
++        var series = [(glucose: newest.raw, rate: rawRate)]
++        if snapshot.isSmoothingOn {
++            guard let smoothed = measured.smoothed, let smoothedRate = measured.smoothedRate else { return .rateUnknown }
++            series.append((glucose: smoothed, rate: smoothedRate))
++        }
++        if lowest < limits.headingLowGlucose { return .headingLow }
++        for (glucose, rate) in series where glucose + rate * limits.headingLowMinutes / 5 < limits.headingLowGlucose {
++            return .headingLow
++        }
++        if lowest < limits.fallingCeiling, series.contains(where: { -$0.rate > limits.fallingRate }) { return .falling }
++        return nil
++    }
++
++    static func measurements(_ inputs: MealButtonInputs) -> MealButtonMeasurements {
++        var result = MealButtonMeasurements(iob: inputs.snapshot.iob)
++        guard let readings = inputs.snapshot.readings, let newest = latest(readings) else { return result }
++        result.glucose = newest.raw
++        if inputs.snapshot.isSmoothingOn { result.smoothed = usable(newest.smoothed) }
++
++        let candidates = readings.filter {
++            $0.raw > 0 && rateBaseline.contains(newest.date.timeIntervalSince($0.date) / 60)
++        }
++        func distance(_ reading: MealButtonReading) -> TimeInterval {
++            abs(newest.date.timeIntervalSince(reading.date) - 300)
++        }
++        guard let baseline = candidates.min(by: { distance($0) < distance($1) }) else { return result }
++        let minutes = newest.date.timeIntervalSince(baseline.date) / 60
++        result.rate = change(from: baseline.raw, to: newest.raw, minutes: minutes)
++        if let before = usable(baseline.smoothed), let now = result.smoothed {
++            result.smoothedRate = change(from: before, to: now, minutes: minutes)
++        }
++        return result
++    }
++
++    /// The change per 5 minutes. A shorter interval is scaled up to 5 minutes; a longer one is not scaled down, so that a
++    /// fall is never made to look smaller than it was measured.
++    private static func change(from before: Decimal, to now: Decimal, minutes: TimeInterval) -> Decimal {
++        let difference = now - before
++        guard minutes < regularInterval else { return difference }
++        return (difference * 5 / Decimal(minutes)).rounded(scale: 2)
++    }
++
++    private static func latest(_ readings: [MealButtonReading]) -> MealButtonReading? {
++        readings.max { $0.date < $1.date }
++    }
++
++    private static func usable(_ value: Decimal?) -> Decimal? {
++        guard let value, value > 0 else { return nil }
++        return value
++    }
++
++    private static func seconds(_ minutes: Decimal) -> TimeInterval {
++        TimeInterval(truncating: minutes as NSNumber) * 60
++    }
++}
++
++extension MealButtonBlock {
++    /// Shown to the user.
++    func message(limits: MealButtonLimits, units: GlucoseUnits) -> String {
++        let limits = limits.clamped
++        func minutes(_ value: Decimal) -> String { value.formatted(.number.precision(.fractionLength(0))) }
++        switch self {
++        case .switchedOff: return String(localized: "The meal buttons are switched off.")
++        case .notSet: return String(localized: "This button is not set up yet.")
++        case .outOfRange: return String(localized: "A value of this button is outside its allowed range.")
++        case .aboveHardMaximum: return String(localized: "The bolus is above this button's hard maximum.")
++        case .aboveMaxBolus: return String(localized: "The bolus is above max bolus.")
++        case .aboveMaxIOB: return String(localized: "The bolus would take IOB above max IOB.")
++        case .limitsUnknown: return String(localized: "Max bolus or max IOB cannot be read.")
++        case .recentPress:
++            return String(
++                localized: "A meal button gave, or may have given, a bolus in the last \(minutes(limits.cooldown)) minutes."
++            )
++        case .pressUnknown: return String(localized: "The last press of a meal button cannot be read.")
++        case .pumpNotReady:
++            return String(localized: "The pump is not ready: not connected, suspended, busy with a bolus, or empty.")
++        case .belowPumpStep: return String(localized: "The bolus is smaller than the pump can deliver.")
++        case .tempTargetActive: return String(localized: "A temporary target is running. Cancel it first.")
++        case .tempTargetUnknown: return String(localized: "The running temporary target cannot be read.")
++        case .loopOld:
++            return String(localized: "The last successful loop is more than \(minutes(limits.loopAge)) minutes ago.")
++        case .loopUnknown: return String(localized: "The time of the last loop is unknown.")
++        case .glucoseOld:
++            return String(localized: "The last sensor reading is more than \(minutes(limits.sensorAge)) minutes old.")
++        case .glucoseUnknown: return String(localized: "There is no usable sensor reading.")
++        case .rateUnknown: return String(localized: "The change in glucose over the last 5 minutes is unknown.")
++        case .targetUnknown: return String(localized: "The normal target cannot be read.")
++        case .low: return String(localized: "Glucose is below the normal target.")
++        case .headingLow:
++            return String(
++                localized: "Glucose is heading below \(limits.headingLowGlucose.formatted(withUnits: units)) within \(minutes(limits.headingLowMinutes)) minutes."
++            )
++        case .falling:
++            return String(
++                localized: "Glucose is below \(limits.fallingCeiling.formatted(withUnits: units)) and fell more than \(limits.fallingRate.formatted(withUnits: units)) in 5 minutes."
++            )
++        case .iobUnknown: return String(localized: "Current IOB is unknown.")
++        case .changed: return String(localized: "The bolus or the target changed since you confirmed. Press the button again.")
++        case .pressNotStored: return String(localized: "The press could not be stored.")
++        }
++    }
++}
+diff --git a/Trio/Sources/Services/MealButtons/MealButtonService.swift b/Trio/Sources/Services/MealButtons/MealButtonService.swift
+new file mode 100644
+index 000000000..7196e2b43
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/MealButtonService.swift
+@@ -0,0 +1,358 @@
++import Foundation
++import Swinject
++
++enum MealButtonBolusResult: Equatable, Sendable {
++    case enacted
++    /// Nothing was delivered.
++    case failed(message: String)
++    /// The bolus may have been delivered.
++    case uncertain
++}
++
++/// What a press needs from the app.
++protocol MealButtonAccess: AnyObject {
++    /// Reads everything anew; nothing is kept from an earlier call.
++    func snapshot(for button: MealButton) async -> MealButtonSnapshot
++    /// The limits the settings can be judged on without a press.
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?)
++    func settings() -> MealButtonSettings
++    func writeSettings(_ settings: MealButtonSettings)
++    /// Face ID or the passcode. Throws when it is refused or cancelled.
++    func unlock() async throws -> Bool
++    /// Sends one bolus, once.
++    func enactBolus(_ configuredBolus: Decimal) async -> MealButtonBolusResult
++    /// `target` in mg/dL, `duration` in minutes.
++    func startTempTarget(_ target: Decimal, duration: Decimal) async throws
++}
++
++/// The meal buttons: check, confirm, Face ID, check again, one bolus, and the temporary target only once the pump confirmed
++/// the bolus. Nothing is retried.
++final class MealButtonService: ObservableObject {
++    static var shared: MealButtonService { TrioApp.resolver.resolve(MealButtonService.self)! }
++
++    enum Outcome: Equatable {
++        case blocked(message: String)
++        case given(MealButtonPlan, isTargetSet: Bool)
++        case failed(message: String)
++        case uncertain
++    }
++
++    enum Phase: Equatable {
++        case idle
++        case checking(MealButton)
++        case confirming(MealButtonPlan)
++        case authenticating(MealButtonPlan)
++        case sending(MealButtonPlan)
++        case finished(MealButton, Outcome)
++
++        /// A press is being handled; another one is ignored.
++        var isBusy: Bool {
++            switch self {
++            case .finished,
++                 .idle: return false
++            default: return true
++            }
++        }
++    }
++
++    @Published private(set) var phase = Phase.idle
++    /// Whether the sheet with the confirm screen or the result shows.
++    @Published private(set) var isSheetPresented = false
++    @Published private(set) var isEnabled = false
++    /// The buttons that cannot work with the current settings.
++    @Published private(set) var disabled: [MealButton: MealButtonBlock] = [:]
++
++    private let access: MealButtonAccess
++    private let store: MealButtonPressStore
++    private let notes: MealButtonNoteSink
++    private let clock: () -> Date
++    /// What the confirm screen was based on, for the note when the user cancels.
++    private var confirmMeasurements = MealButtonMeasurements()
++
++    init(
++        access: MealButtonAccess,
++        store: MealButtonPressStore,
++        notes: MealButtonNoteSink,
++        clock: @escaping () -> Date = Date.init
++    ) {
++        self.access = access
++        self.store = store
++        self.notes = notes
++        self.clock = clock
++        let settings = access.settings()
++        isEnabled = settings.isEnabled
++        disabled = Self.disabledButtons(settings: settings, access: access)
++        reportInterruptedPress()
++    }
++
++    convenience init(resolver: Resolver) {
++        self.init(
++            access: LiveMealButtonAccess(resolver: resolver),
++            store: FileMealButtonPressStore(),
++            notes: NightscoutMealButtonNoteSink(resolver: resolver)
++        )
++        let broadcaster = resolver.resolve(Broadcaster.self)!
++        broadcaster.register(SettingsObserver.self, observer: self)
++        broadcaster.register(PreferencesObserver.self, observer: self)
++        broadcaster.register(PumpSettingsObserver.self, observer: self)
++    }
++
++    // MARK: Settings
++
++    @MainActor func refresh() {
++        let settings = access.settings()
++        if isEnabled != settings.isEnabled { isEnabled = settings.isEnabled }
++        let disabled = Self.disabledButtons(settings: settings, access: access)
++        if self.disabled != disabled { self.disabled = disabled }
++    }
++
++    private static func disabledButtons(
++        settings: MealButtonSettings,
++        access: MealButtonAccess
++    ) -> [MealButton: MealButtonBlock] {
++        let limits = access.doseLimits()
++        return MealButton.allCases.reduce(into: [:]) { result, button in
++            result[button] = MealButtonRules.configurationBlock(
++                button,
++                settings: settings,
++                maxBolus: limits.maxBolus,
++                maxIOB: limits.maxIOB
++            )
++        }
++    }
++
++    var currentSettings: MealButtonSettings { access.settings() }
++
++    /// Stores the settings after Face ID or the passcode. Returns false, with nothing changed, when that was refused.
++    @MainActor func saveSettings(_ settings: MealButtonSettings) async -> Bool {
++        guard await isUnlocked() else { return false }
++        access.writeSettings(settings)
++        refresh()
++        return true
++    }
++
++    private func isUnlocked() async -> Bool {
++        do {
++            return try await access.unlock()
++        } catch {
++            debug(.bolus, "Meal button: not authenticated: \(error.localizedDescription)")
++            return false
++        }
++    }
++
++    // MARK: A press
++
++    /// Checks a press, and shows the confirm screen or the reason it is blocked. A press while another is handled is
++    /// ignored.
++    @MainActor func press(_ button: MealButton) async {
++        if case .finished = phase {
++            // A result nobody has closed yet is shown before anything new starts. The sheet did not appear the first
++            // time (another sheet was open), so it has to be closed before it can be presented again.
++            isSheetPresented = false
++            try? await Task.sleep(nanoseconds: 100_000_000)
++            if case .finished = phase { isSheetPresented = true }
++            return
++        }
++        guard phase == .idle else { return }
++        phase = .checking(button)
++
++        let inputs = await freshInputs(for: button)
++        switch MealButtonRules.evaluate(button, inputs) {
++        case let .blocked(block):
++            finishBlocked(button, block, inputs: inputs, plan: nil)
++        case let .allowed(plan):
++            confirmMeasurements = MealButtonRules.measurements(inputs)
++            phase = .confirming(plan)
++            isSheetPresented = true
++        }
++    }
++
++    /// The confirm button. Does nothing unless the confirm screen shows, so a second tap cannot start a second bolus.
++    @MainActor @discardableResult func confirm() -> Task<Void, Never>? {
++        guard case let .confirming(plan) = phase else { return nil }
++        phase = .authenticating(plan)
++        return Task { @MainActor in await self.authenticateAndSend(plan) }
++    }
++
++    /// The sheet was closed, by its button or by a swipe. Before the confirm button this cancels the press; after it the
++    /// press goes on, and the sheet returns with the result.
++    @MainActor func sheetClosed() {
++        isSheetPresented = false
++        switch phase {
++        case let .confirming(plan):
++            finishCancelled(plan, reason: nil)
++        case .finished:
++            phase = .idle
++        default:
++            break
++        }
++    }
++
++    @MainActor private func authenticateAndSend(_ plan: MealButtonPlan) async {
++        guard await isUnlocked() else {
++            finishCancelled(plan, reason: MealButtonNote.authenticationReason)
++            return
++        }
++
++        let inputs = await freshInputs(for: plan.button)
++        // From here to the stored press nothing waits, so no other press can come in between.
++        switch MealButtonRules.evaluate(plan.button, inputs) {
++        case let .blocked(block):
++            finishBlocked(plan.button, block, inputs: inputs, plan: plan)
++            return
++        case let .allowed(current):
++            guard current == plan else {
++                finishBlocked(plan.button, .changed, inputs: inputs, plan: plan)
++                return
++            }
++        }
++        var press = MealButtonPress(
++            id: UUID().uuidString,
++            button: plan.button,
++            bolus: plan.bolus,
++            target: plan.target,
++            duration: plan.duration,
++            date: inputs.now,
++            isResolved: false
++        )
++        guard store.save(press) else {
++            finishBlocked(plan.button, .pressNotStored, inputs: inputs, plan: plan)
++            return
++        }
++
++        phase = .sending(plan)
++        info(.bolus, "Meal button \(plan.button.rawValue): sending \(plan.bolus) U")
++        let result = await access.enactBolus(plan.configuredBolus)
++
++        var note = MealButtonNote(
++            pressId: press.id,
++            button: plan.button,
++            result: .given,
++            bolus: plan.bolus,
++            target: plan.target,
++            duration: plan.duration,
++            measurements: MealButtonRules.measurements(inputs),
++            createdAt: inputs.now
++        )
++        let outcome: Outcome
++        switch result {
++        case let .failed(message):
++            store.clear()
++            note.result = .failed
++            outcome = .failed(message: message)
++        case .uncertain:
++            note.result = .uncertain
++            outcome = .uncertain
++        case .enacted:
++            var isTargetSet = false
++            do {
++                try await access.startTempTarget(plan.target, duration: plan.duration)
++                isTargetSet = true
++            } catch {
++                warning(.treatments, "Meal button: bolus given, starting the temporary target failed", error: error)
++                note.reason = MealButtonNote.targetFailedReason
++            }
++            note.isTargetSet = isTargetSet
++            outcome = .given(plan, isTargetSet: isTargetSet)
++        }
++        notes.post(note)
++        if outcome.keepsPress {
++            press.isResolved = true
++            _ = store.save(press)
++        }
++        finish(plan.button, outcome)
++    }
++
++    /// Reads the app's data first and the stored press last, so that the decision is made on both at once.
++    private func freshInputs(for button: MealButton) async -> MealButtonInputs {
++        let snapshot = await access.snapshot(for: button)
++        return MealButtonInputs(snapshot: snapshot, lastPress: store.lastPress(), now: clock())
++    }
++
++    // MARK: Results
++
++    @MainActor private func finishBlocked(
++        _ button: MealButton,
++        _ block: MealButtonBlock,
++        inputs: MealButtonInputs,
++        plan: MealButtonPlan?
++    ) {
++        let values = inputs.snapshot.settings[button]
++        notes.post(MealButtonNote(
++            pressId: UUID().uuidString,
++            button: button,
++            result: .blocked,
++            reason: block.rawValue,
++            bolus: plan?.bolus ?? values.bolus,
++            target: plan?.target ?? values.target,
++            duration: plan?.duration ?? values.duration,
++            measurements: MealButtonRules.measurements(inputs),
++            createdAt: inputs.now
++        ))
++        finish(button, .blocked(
++            message: block.message(limits: inputs.snapshot.settings.limits, units: inputs.snapshot.units)
++        ))
++    }
++
++    @MainActor private func finishCancelled(_ plan: MealButtonPlan, reason: String?) {
++        notes.post(MealButtonNote(
++            pressId: UUID().uuidString,
++            button: plan.button,
++            result: .cancelled,
++            reason: reason,
++            bolus: plan.bolus,
++            target: plan.target,
++            duration: plan.duration,
++            measurements: confirmMeasurements,
++            createdAt: clock()
++        ))
++        phase = .idle
++        isSheetPresented = false
++    }
++
++    @MainActor private func finish(_ button: MealButton, _ outcome: Outcome) {
++        phase = .finished(button, outcome)
++        isSheetPresented = true
++    }
++
++    /// The app stopped between storing a press and its result: the bolus may have been given. The press keeps counting for
++    /// the time between presses; this only reports it, once.
++    private func reportInterruptedPress() {
++        guard var press = store.load(), !press.isResolved else { return }
++        warning(.bolus, "Meal button: the app stopped before the result of the last press was known")
++        notes.post(MealButtonNote(
++            pressId: press.id,
++            button: press.button,
++            result: .uncertain,
++            reason: MealButtonNote.interruptedReason,
++            bolus: press.bolus,
++            target: press.target,
++            duration: press.duration,
++            createdAt: press.date
++        ))
++        press.isResolved = true
++        _ = store.save(press)
++    }
++}
++
++private extension MealButtonService.Outcome {
++    /// Whether the press counts for the time between presses: always, unless nothing was delivered for certain.
++    var keepsPress: Bool {
++        switch self {
++        case .given,
++             .uncertain: return true
++        case .blocked,
++             .failed: return false
++        }
++    }
++}
++
++extension MealButtonService: SettingsObserver, PreferencesObserver, PumpSettingsObserver {
++    func settingsDidChange(_: TrioSettings) { scheduleRefresh() }
++    func preferencesDidChange(_: Preferences) { scheduleRefresh() }
++    func pumpSettingsDidChange(_: PumpSettings) { scheduleRefresh() }
++
++    private func scheduleRefresh() {
++        Task { @MainActor [weak self] in self?.refresh() }
++    }
++}
+diff --git a/TrioTests/MealButtonTests/MealButtonRulesTests.swift b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
+new file mode 100644
+index 000000000..238596142
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
+@@ -0,0 +1,433 @@
++import Foundation
++import Testing
++@testable import Trio
++
++private typealias Fixture = MealButtonFixture
++
++@Suite("Meal buttons: rules") struct MealButtonRulesTests {
++    private func evaluate(
++        _ button: MealButton = .small,
++        lastPress: MealButtonLastPress = .never,
++        _ change: (inout MealButtonSnapshot) -> Void = { _ in }
++    ) -> MealButtonDecision {
++        Fixture.evaluate(button, lastPress: lastPress, change)
++    }
++
++    @Test("Everything in order: allowed, with the values of the button") func allowed() {
++        #expect(evaluate() == .allowed(MealButtonPlan(
++            button: .small,
++            configuredBolus: Fixture.decimal("0.4"),
++            bolus: Fixture.decimal("0.4"),
++            target: 100,
++            duration: 45
++        )))
++        let large = evaluate(.large) { $0.pump?.roundedBolus = Fixture.decimal("0.8") }
++        guard case let .allowed(plan) = large else {
++            Issue.record("Expected the large button to be allowed, got \(large)")
++            return
++        }
++        #expect(plan.configuredBolus == Fixture.decimal("0.8"))
++    }
++
++    // MARK: Settings
++
++    @Test("Switched off blocks") func switchedOff() {
++        #expect(evaluate { $0.settings.isEnabled = false } == .blocked(.switchedOff))
++    }
++
++    @Test("A missing bolus, target or hard maximum disables the button") func unset() {
++        #expect(evaluate { $0.settings.small.bolus = nil } == .blocked(.notSet))
++        #expect(evaluate { $0.settings.small.target = nil } == .blocked(.notSet))
++        #expect(evaluate { $0.settings.small.maxBolus = nil } == .blocked(.notSet))
++        // The other button does not matter.
++        #expect(evaluate { $0.settings.large.bolus = nil }.isAllowed)
++    }
++
++    @Test("Values outside their range are refused, not clamped") func outOfRange() {
++        #expect(evaluate { $0.settings.small.bolus = 0 } == .blocked(.outOfRange))
++        #expect(evaluate { $0.settings.small.bolus = -1 } == .blocked(.outOfRange))
++        #expect(evaluate { $0.settings.small.maxBolus = 50 } == .blocked(.outOfRange))
++        #expect(evaluate { $0.settings.small.target = 50 } == .blocked(.outOfRange))
++        #expect(evaluate { $0.settings.small.duration = 0 } == .blocked(.outOfRange))
++        #expect(evaluate { $0.settings.small.bolus = Decimal.nan } == .blocked(.outOfRange))
++    }
++
++    @Test("Hard maximum: equal is allowed, above is refused") func hardMaximum() {
++        #expect(evaluate { $0.settings.small.maxBolus = Fixture.decimal("0.4") }.isAllowed)
++        #expect(evaluate { $0.settings.small.maxBolus = Fixture.decimal("0.35") } == .blocked(.aboveHardMaximum))
++    }
++
++    @Test("Max bolus: equal is allowed, above is refused, unknown is refused") func maxBolus() {
++        #expect(evaluate { $0.maxBolus = Fixture.decimal("0.4") }.isAllowed)
++        #expect(evaluate { $0.maxBolus = Fixture.decimal("0.39") } == .blocked(.aboveMaxBolus))
++        #expect(evaluate { $0.maxBolus = nil } == .blocked(.limitsUnknown))
++        #expect(evaluate { $0.maxIOB = nil } == .blocked(.limitsUnknown))
++    }
++
++    @Test("Max IOB minus IOB: equal is allowed, above is refused") func maxIOB() {
++        #expect(evaluate { $0.iob = Fixture.decimal("5.6") }.isAllowed)
++        #expect(evaluate { $0.iob = Fixture.decimal("5.61") } == .blocked(.aboveMaxIOB))
++        #expect(evaluate { $0.maxIOB = 0 } == .blocked(.aboveMaxIOB))
++    }
++
++    @Test("Unknown IOB blocks") func unknownIOB() {
++        #expect(evaluate { $0.iob = nil } == .blocked(.iobUnknown))
++    }
++
++    // MARK: Pump
++
++    @Test("Rounding up past a limit is refused; within the limits the rounded amount is the plan") func rounding() {
++        let up = Fixture.decimal("0.5")
++        #expect(evaluate { $0.pump?.roundedBolus = up
++            $0.settings.small.maxBolus = Fixture.decimal("0.45") } == .blocked(.aboveHardMaximum))
++        #expect(evaluate { $0.pump?.roundedBolus = up
++            $0.maxBolus = Fixture.decimal("0.45") } == .blocked(.aboveMaxBolus))
++        #expect(evaluate { $0.pump?.roundedBolus = up
++            $0.iob = Fixture.decimal("5.55") } == .blocked(.aboveMaxIOB))
++        guard case let .allowed(plan) = evaluate({ $0.pump?.roundedBolus = up }) else {
++            Issue.record("Expected allowed")
++            return
++        }
++        #expect(plan.bolus == up)
++        #expect(plan.configuredBolus == Fixture.decimal("0.4"))
++    }
++
++    @Test("A bolus that rounds to nothing is refused") func belowStep() {
++        #expect(evaluate { $0.pump?.roundedBolus = 0 } == .blocked(.belowPumpStep))
++    }
++
++    @Test("No pump, a suspended or busy pump, or too little insulin blocks") func pumpNotReady() {
++        #expect(evaluate { $0.pump = nil } == .blocked(.pumpNotReady))
++        #expect(evaluate { $0.pump?.isSuspended = true } == .blocked(.pumpNotReady))
++        #expect(evaluate { $0.pump?.isBolusing = true } == .blocked(.pumpNotReady))
++        #expect(evaluate { $0.pump?.reservoir = 0 } == .blocked(.pumpNotReady))
++        #expect(evaluate { $0.pump?.reservoir = Fixture.decimal("0.4") }.isAllowed)
++        #expect(evaluate { $0.pump?.reservoir = nil }.isAllowed)
++    }
++
++    // MARK: Time between presses
++
++    @Test("Recent press: 2 hours exactly still blocks, a second later is allowed") func cooldown() {
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(1))) == .blocked(.recentPress))
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(120))) == .blocked(.recentPress))
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(120).addingTimeInterval(-1))).isAllowed)
++        // Either button blocks both.
++        #expect(evaluate(.large, lastPress: .at(Fixture.minutesAgo(1))) == .blocked(.recentPress))
++    }
++
++    @Test("A press dated in the future blocks, an unreadable press blocks") func cooldownUnknown() {
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(-600))) == .blocked(.recentPress))
++        #expect(evaluate(lastPress: .unavailable) == .blocked(.pressUnknown))
++    }
++
++    // MARK: Loop
++
++    @Test("Loop: 15 minutes exactly is allowed, older, unknown or in the future blocks") func loop() {
++        #expect(evaluate { $0.lastLoop = Fixture.minutesAgo(15) }.isAllowed)
++        #expect(evaluate { $0.lastLoop = Fixture.minutesAgo(15).addingTimeInterval(-1) } == .blocked(.loopOld))
++        #expect(evaluate { $0.lastLoop = .distantPast } == .blocked(.loopOld))
++        #expect(evaluate { $0.lastLoop = nil } == .blocked(.loopUnknown))
++        #expect(evaluate { $0.lastLoop = Fixture.minutesAgo(-1) } == .blocked(.loopUnknown))
++    }
++
++    @Test("A running temporary target blocks, and so does not knowing") func tempTarget() {
++        #expect(evaluate { $0.isTempTargetActive = true } == .blocked(.tempTargetActive))
++        #expect(evaluate { $0.isTempTargetActive = nil } == .blocked(.tempTargetUnknown))
++    }
++
++    // MARK: Sensor age
++
++    private func aged(_ minutes: Double) -> [MealButtonReading] {
++        [
++            MealButtonReading(date: Fixture.minutesAgo(minutes + 5), raw: 150),
++            MealButtonReading(date: Fixture.minutesAgo(minutes), raw: 150)
++        ]
++    }
++
++    @Test("Sensor reading: 10 minutes exactly is allowed, older blocks") func sensorAge() {
++        #expect(evaluate { $0.readings = aged(10) }.isAllowed)
++        #expect(evaluate { $0.readings = aged(10 + 1.0 / 60) } == .blocked(.glucoseOld))
++    }
++
++    @Test("No, unreadable or future readings block") func glucoseUnknown() {
++        #expect(evaluate { $0.readings = nil } == .blocked(.glucoseUnknown))
++        #expect(evaluate { $0.readings = [] } == .blocked(.glucoseUnknown))
++        #expect(evaluate { $0.manualReadings = nil } == .blocked(.glucoseUnknown))
++        #expect(evaluate { $0.readings = aged(-1) } == .blocked(.glucoseUnknown))
++        #expect(evaluate { $0.readings = Fixture.readings(from: 150, to: 0) } == .blocked(.glucoseUnknown))
++    }
++
++    @Test("A fingerstick does not make an old sensor reading current") func manualDoesNotRefresh() {
++        let decision = evaluate {
++            $0.readings = aged(20)
++            $0.manualReadings = [MealButtonReading(date: Fixture.minutesAgo(1), raw: 150)]
++        }
++        #expect(decision == .blocked(.glucoseOld))
++    }
++
++    // MARK: Low
++
++    @Test("Low: equal to the normal target is allowed, below blocks") func low() {
++        #expect(evaluate { $0.readings = Fixture.readings(from: 110, to: 110) }.isAllowed)
++        #expect(evaluate { $0.readings = Fixture.readings(from: 109, to: 109) } == .blocked(.low))
++        // Rising does not help.
++        #expect(evaluate { $0.readings = Fixture.readings(from: 80, to: 109) } == .blocked(.low))
++    }
++
++    @Test("Low: the smoothed value and a recent fingerstick count too") func lowOtherSources() {
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 112, to: 112, smoothed: (109, 109))
++        } == .blocked(.low))
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 109, to: 109, smoothed: (112, 112))
++        } == .blocked(.low))
++        #expect(evaluate {
++            $0.manualReadings = [MealButtonReading(date: Fixture.minutesAgo(3), raw: 109)]
++        } == .blocked(.low))
++        #expect(evaluate {
++            $0.manualReadings = [MealButtonReading(date: Fixture.minutesAgo(25), raw: 60)]
++        }.isAllowed)
++    }
++
++    @Test("Unknown normal target blocks") func targetUnknown() {
++        #expect(evaluate { $0.normalTarget = nil } == .blocked(.targetUnknown))
++        #expect(evaluate { $0.normalTarget = 0 } == .blocked(.targetUnknown))
++    }
++
++    // MARK: Falling
++
++    @Test("Falling below 180 mg/dL: 9 in 5 minutes is allowed, 10 blocks") func falling() {
++        #expect(evaluate { $0.readings = Fixture.readings(from: 179, to: 170) }.isAllowed)
++        #expect(evaluate { $0.readings = Fixture.readings(from: 180, to: 170) } == .blocked(.falling))
++    }
++
++    @Test("High but falling stays allowed, from exactly 180 mg/dL") func highFalling() {
++        #expect(evaluate { $0.readings = Fixture.readings(from: 340, to: 320) }.isAllowed)
++        #expect(evaluate { $0.readings = Fixture.readings(from: 200, to: 180) }.isAllowed)
++        #expect(evaluate { $0.readings = Fixture.readings(from: 199, to: 179) } == .blocked(.falling))
++    }
++
++    @Test("Falling: raw or smoothed is enough") func fallingEither() {
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 170, to: 170, smoothed: (180, 170))
++        } == .blocked(.falling))
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 180, to: 170, smoothed: (170, 170))
++        } == .blocked(.falling))
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 170, to: 170, smoothed: (170, 170))
++        }.isAllowed)
++    }
++
++    @Test("Smoothed values left from before are ignored while smoothing is off") func smoothingOff() {
++        #expect(evaluate { $0.readings = Fixture.readings(from: 170, to: 170, smoothed: (200, 60)) }.isAllowed)
++    }
++
++    @Test("Smoothing on without a smoothed value blocks") func smoothedMissing() {
++        #expect(evaluate { $0.isSmoothingOn = true } == .blocked(.glucoseUnknown))
++        #expect(evaluate {
++            $0.isSmoothingOn = true
++            $0.readings = [
++                MealButtonReading(date: Fixture.minutesAgo(6), raw: 150, smoothed: nil),
++                MealButtonReading(date: Fixture.minutesAgo(1), raw: 150, smoothed: 150)
++            ]
++        } == .blocked(.rateUnknown))
++    }
++
++    // MARK: Heading low
++
++    @Test("Heading low: exactly 70 in 15 minutes is allowed, 69 blocks") func headingLow() {
++        #expect(evaluate {
++            $0.normalTarget = 80
++            $0.readings = Fixture.readings(from: 103, to: 94) // 94 - 3 * 9 = 67
++        } == .blocked(.headingLow))
++        #expect(evaluate {
++            $0.normalTarget = 80
++            $0.readings = Fixture.readings(from: 106, to: 97) // 97 - 3 * 9 = 70
++        }.isAllowed)
++        #expect(evaluate {
++            $0.normalTarget = 80
++            $0.readings = Fixture.readings(from: 105, to: 96) // 96 - 3 * 9 = 69
++        } == .blocked(.headingLow))
++    }
++
++    @Test("Heading low applies above the falling ceiling as well") func headingLowFromHigh() {
++        #expect(evaluate { $0.readings = Fixture.readings(from: 240, to: 190) } == .blocked(.headingLow))
++    }
++
++    @Test("Heading low: the smoothed trend is enough") func headingLowSmoothed() {
++        #expect(evaluate {
++            $0.normalTarget = 80
++            $0.isSmoothingOn = true
++            $0.readings = Fixture.readings(from: 96, to: 96, smoothed: (105, 96))
++        } == .blocked(.headingLow))
++    }
++
++    @Test("Already below the heading-low limit blocks, also with a lower normal target") func belowHeadingLow() {
++        #expect(evaluate {
++            $0.normalTarget = 72
++            $0.settings.limits.headingLowGlucose = 80
++            $0.readings = Fixture.readings(from: 70, to: 75)
++        } == .blocked(.headingLow))
++    }
++
++    // MARK: The change over 5 minutes
++
++    @Test("Without a reading 3 to 8 minutes before the newest the change is unknown") func rateUnknown() {
++        func pair(_ gap: Double) -> [MealButtonReading] {
++            [
++                MealButtonReading(date: Fixture.minutesAgo(1 + gap), raw: 150),
++                MealButtonReading(date: Fixture.minutesAgo(1), raw: 150)
++            ]
++        }
++        #expect(evaluate { $0.readings = [pair(5)[1]] } == .blocked(.rateUnknown))
++        #expect(evaluate { $0.readings = pair(10) } == .blocked(.rateUnknown))
++        #expect(evaluate { $0.readings = pair(1) } == .blocked(.rateUnknown))
++        #expect(evaluate { $0.readings = pair(3) }.isAllowed)
++        #expect(evaluate { $0.readings = pair(8) }.isAllowed)
++    }
++
++    @Test("Readings every minute: the change is measured over 5 minutes, in any order of readings") func everyMinute() {
++        let readings = (0 ... 10).map { index in
++            MealButtonReading(date: Fixture.minutesAgo(Double(index)), raw: Decimal(150 + 2 * index))
++        }
++        for list in [readings, readings.reversed()] {
++            let inputs = MealButtonInputs(
++                snapshot: { var s = Fixture.snapshot(); s.readings = list; return s }(),
++                lastPress: .never,
++                now: Fixture.now
++            )
++            #expect(MealButtonRules.measurements(inputs).rate == -10)
++            #expect(MealButtonRules.evaluate(.small, inputs) == .blocked(.falling))
++        }
++    }
++
++    @Test("A shorter interval is scaled up, jitter and a longer one are not") func rateScaling() {
++        func rate(_ minutes: Double) -> Decimal? {
++            var snapshot = Fixture.snapshot()
++            snapshot.readings = [
++                MealButtonReading(date: Fixture.minutesAgo(minutes), raw: 159),
++                MealButtonReading(date: Fixture.now, raw: 150)
++            ]
++            return MealButtonRules.measurements(MealButtonInputs(snapshot: snapshot, lastPress: .never, now: Fixture.now)).rate
++        }
++        #expect(rate(5) == -9)
++        #expect(rate(4.9) == -9)
++        #expect(rate(7) == -9)
++        #expect(rate(3) == -15)
++    }
++
++    // MARK: Limits
++
++    @Test("The limits are settings: each one moves its check") func limitsAreSettings() {
++        #expect(evaluate { $0.settings.limits.sensorAge = 6
++            $0.readings = aged(7) } == .blocked(.glucoseOld))
++        #expect(evaluate { $0.settings.limits.loopAge = 10
++            $0.lastLoop = Fixture.minutesAgo(11) } == .blocked(.loopOld))
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(61))) { $0.settings.limits.cooldown = 60 }.isAllowed)
++        #expect(evaluate { $0.settings.limits.fallingRate = 4
++            $0.readings = Fixture.readings(from: 155, to: 150) } == .blocked(.falling))
++        #expect(evaluate { $0.settings.limits.fallingCeiling = 150
++            $0.readings = Fixture.readings(from: 170, to: 155) }.isAllowed)
++        #expect(evaluate { $0.settings.limits.headingLowMinutes = 30
++            $0.readings = Fixture.readings(from: 125, to: 117) } == .blocked(.headingLow))
++    }
++
++    @Test("A limit outside its range is brought back to it: no check can be switched off") func limitsClamped() {
++        #expect(evaluate { $0.settings.limits.sensorAge = 100_000
++            $0.readings = aged(16) } == .blocked(.glucoseOld))
++        #expect(evaluate { $0.settings.limits.loopAge = 100_000
++            $0.lastLoop = Fixture.minutesAgo(31) } == .blocked(.loopOld))
++        #expect(evaluate(lastPress: .at(Fixture.minutesAgo(59))) { $0.settings.limits.cooldown = 0 } == .blocked(.recentPress))
++        #expect(evaluate { $0.settings.limits.fallingRate = 1000
++            $0.readings = Fixture.readings(from: 169, to: 150) } == .blocked(.falling))
++        #expect(evaluate { $0.settings.limits.fallingCeiling = 0
++            $0.readings = Fixture.readings(from: 153, to: 143) } == .blocked(.falling))
++        #expect(evaluate {
++            $0.normalTarget = 72
++            $0.settings.limits.headingLowGlucose = 0
++            $0.settings.limits.headingLowMinutes = 0
++            $0.readings = Fixture.readings(from: 83, to: 75) // 75 - 2 * 8 = 59, below 63
++        } == .blocked(.headingLow))
++    }
++
++    @Test("Every reason has a text, with the limits in the user's unit") func messages() {
++        for block in MealButtonBlock.allCases {
++            #expect(!block.message(limits: MealButtonLimits(), units: .mmolL).isEmpty)
++        }
++        let falling = MealButtonBlock.falling.message(limits: MealButtonLimits(), units: .mgdL)
++        #expect(falling.contains("180"))
++    }
++}
++
++@Suite("Meal buttons: settings") struct MealButtonSettingsTests {
++    private func decode(_ json: String) throws -> TrioSettings {
++        try JSONDecoder().decode(TrioSettings.self, from: Data(json.utf8))
++    }
++
++    @Test("Missing keys: off, nothing set, the default limits") func missingKeys() throws {
++        let settings = try decode("{}").mealButtons
++        #expect(settings == TrioSettings().mealButtons)
++        #expect(!settings.isEnabled)
++        for button in MealButton.allCases {
++            #expect(settings[button].bolus == nil)
++            #expect(settings[button].target == nil)
++            #expect(settings[button].maxBolus == nil)
++        }
++        #expect(settings.limits == MealButtonLimits())
++        #expect(settings.limits.clamped == settings.limits)
++    }
++
++    @Test("Some keys missing: the others are kept, and the button stays disabled") func partial() throws {
++        let settings = try decode(#"{"mealButtonsEnabled": true, "mealButtonSmallBolus": 0.4}"#).mealButtons
++        #expect(settings.isEnabled)
++        #expect(settings.small.bolus == MealButtonFixture.decimal("0.4"))
++        #expect(MealButtonRules.configurationBlock(.small, settings: settings, maxBolus: 5, maxIOB: 5) == .notSet)
++    }
++
++    @Test("Unreadable values count as not set; limits outside their range are clamped") func unreadable() throws {
++        let settings = try decode(
++            #"{"mealButtonLargeBolus": "much", "mealButtonLargeTarget": null, "mealButtonSensorAge": 9999, "mealButtonCooldown": 0}"#
++        ).mealButtons
++        #expect(settings.large.bolus == nil)
++        #expect(settings.large.target == nil)
++        #expect(settings.limits.sensorAge == MealButtonRange.sensorAge.max)
++        #expect(settings.limits.cooldown == MealButtonRange.cooldown.min)
++    }
++
++    @Test("Every value survives being stored and read, under its own key") func roundTrip() throws {
++        var settings = TrioSettings()
++        let values = MealButtonSettings(
++            isEnabled: true,
++            small: MealButtonValues(bolus: MealButtonFixture.decimal("0.15"), target: 101, duration: 20, maxBolus: 1),
++            large: MealButtonValues(bolus: MealButtonFixture.decimal("0.35"), target: 102, duration: 25, maxBolus: 2),
++            limits: MealButtonLimits(
++                headingLowGlucose: 71,
++                headingLowMinutes: 16,
++                fallingCeiling: 181,
++                fallingRate: 11,
++                sensorAge: 12,
++                loopAge: 13,
++                cooldown: 121
++            )
++        )
++        settings.mealButtons = values
++        let data = try JSONEncoder().encode(settings)
++        #expect(try JSONDecoder().decode(TrioSettings.self, from: data).mealButtons == values)
++
++        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
++        #expect(object.keys.filter { $0.hasPrefix("mealButton") }.count == 16)
++    }
++
++    @Test("Glucose is stored in mg/dL and shown in mmol/L") func units() {
++        #expect(MealButtonFixture.decimal("10.0").asMgdL == MealButtonLimits().fallingCeiling)
++        #expect(MealButtonFixture.decimal("3.9").asMgdL == MealButtonLimits().headingLowGlucose)
++        #expect(MealButtonFixture.decimal("0.5").asMgdL == MealButtonLimits().fallingRate)
++        #expect(MealButtonLimits().fallingRate.asMmolL == MealButtonFixture.decimal("0.5"))
++    }
++}
+diff --git a/TrioTests/MealButtonTests/MealButtonServiceTests.swift b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
+new file mode 100644
+index 000000000..1872153c3
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
+@@ -0,0 +1,527 @@
++import CoreData
++import Foundation
++import Testing
++@testable import Trio
++
++/// The whole press through the service's entry points. Only the app's data, the pump, Face ID, the stored press and
++/// Nightscout are replaced.
++@Suite("Meal buttons: service") @MainActor struct MealButtonServiceTests {
++    private struct TestFailure: Error {}
++
++    let clock = TestClock(MealButtonFixture.now)
++    let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++    let store = InMemoryMealButtonPressStore()
++    let notes = RecordingMealButtonNotes()
++    let service: MealButtonService
++
++    init() {
++        service = Self.makeService(access, store, notes, clock)
++    }
++
++    private static func makeService(
++        _ access: FakeMealButtonAccess,
++        _ store: MealButtonPressStore,
++        _ notes: RecordingMealButtonNotes,
++        _ clock: TestClock
++    ) -> MealButtonService {
++        MealButtonService(access: access, store: store, notes: notes, clock: { clock.now })
++    }
++
++    private func pressAndConfirm(_ button: MealButton = .small) async {
++        await service.press(button)
++        await service.confirm()?.value
++    }
++
++    private var outcome: MealButtonService.Outcome? {
++        if case let .finished(_, outcome) = service.phase { return outcome }
++        return nil
++    }
++
++    // MARK: The normal path
++
++    @Test("Press, confirm, Face ID, one bolus, then the target, one note") func given() async throws {
++        await service.press(.small)
++        guard case let .confirming(plan) = service.phase else {
++            Issue.record("Expected the confirm screen, got \(service.phase)")
++            return
++        }
++        #expect(service.isSheetPresented)
++        #expect(plan.bolus == MealButtonFixture.decimal("0.4"))
++        #expect(access.unlockCount == 0)
++        #expect(access.boluses.isEmpty)
++
++        await service.confirm()?.value
++        #expect(access.unlockCount == 1)
++        #expect(access.snapshotCount == 2, "The data is read again after Face ID")
++        #expect(access.boluses == [MealButtonFixture.decimal("0.4")])
++        #expect(access.targets.count == 1)
++        #expect(access.targets.first?.target == 100)
++        #expect(access.targets.first?.duration == 45)
++        #expect(outcome == .given(plan, isTargetSet: true))
++        #expect(store.press?.date == clock.now)
++        #expect(store.press?.isResolved == true)
++
++        #expect(notes.results == ["given"])
++        let note = try #require(notes.notes.first)
++        #expect(note.reason == nil)
++        #expect(note.isTargetSet == true)
++        #expect(note.measurements.glucose == 150)
++        #expect(note.measurements.rate == 0)
++        #expect(note.measurements.iob == 1)
++    }
++
++    @Test("The press is stored before the bolus is sent") func storedFirst() async {
++        var storedDuringBolus: MealButtonPress?
++        access.duringBolus = { [store] in storedDuringBolus = store.press }
++        await pressAndConfirm()
++        #expect(storedDuringBolus?.date == clock.now)
++        #expect(storedDuringBolus?.isResolved == false)
++    }
++
++    @Test("A press that cannot be stored gives no bolus") func notStored() async {
++        store.failsToSave = true
++        await pressAndConfirm()
++        #expect(access.boluses.isEmpty)
++        #expect(access.targets.isEmpty)
++        #expect(notes.reasons == ["press_not_stored"])
++    }
++
++    // MARK: Blocked
++
++    @Test("A blocked press shows its reason, asks no Face ID and leaves one note") func blocked() async {
++        access.current.readings = MealButtonFixture.readings(from: 90, to: 90)
++        await service.press(.small)
++        #expect(outcome == .blocked(message: MealButtonBlock.low.message(limits: MealButtonLimits(), units: .mgdL)))
++        #expect(service.isSheetPresented)
++        #expect(service.confirm() == nil)
++        #expect(access.unlockCount == 0)
++        #expect(access.boluses.isEmpty)
++        #expect(store.press == nil)
++        #expect(notes.results == ["blocked"])
++        #expect(notes.reasons == ["low"])
++    }
++
++    @Test("The check after Face ID refuses on data that changed meanwhile") func recheck() async {
++        let changes: [(String, (inout MealButtonSnapshot) -> Void)] = [
++            ("low", { $0.readings = MealButtonFixture.readings(from: 90, to: 90) }),
++            ("falling", { $0.readings = MealButtonFixture.readings(from: 170, to: 150) }),
++            ("glucose_unknown", { $0.readings = nil }),
++            ("iob_unknown", { $0.iob = nil }),
++            ("max_iob", { $0.iob = 6 }),
++            ("loop_old", { $0.lastLoop = .distantPast }),
++            ("pump_not_ready", { $0.pump = nil }),
++            ("temp_target_active", { $0.isTempTargetActive = true }),
++            ("off", { $0.settings.isEnabled = false }),
++            ("changed", { $0.settings.small.target = 105 }),
++            ("changed", { $0.settings.small.duration = 60 }),
++            ("changed", { $0.settings.small.bolus = MealButtonFixture.decimal("0.3") }),
++            ("changed", { $0.pump?.roundedBolus = MealButtonFixture.decimal("0.45") })
++        ]
++        for (reason, change) in changes {
++            let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++            let store = InMemoryMealButtonPressStore()
++            let notes = RecordingMealButtonNotes()
++            let service = Self.makeService(access, store, notes, clock)
++            access.duringUnlock = { change(&access.current) }
++            await service.press(.small)
++            await service.confirm()?.value
++            #expect(access.unlockCount == 1)
++            #expect(access.boluses.isEmpty, "\(reason)")
++            #expect(access.targets.isEmpty, "\(reason)")
++            #expect(store.press == nil, "\(reason)")
++            #expect(notes.reasons == [reason])
++        }
++    }
++
++    @Test("The check after Face ID uses the time after Face ID") func recheckTime() async {
++        access.duringUnlock = { [clock] in clock.now = clock.now.addingTimeInterval(11 * 60) }
++        await pressAndConfirm()
++        #expect(access.boluses.isEmpty)
++        #expect(notes.reasons == ["glucose_old"])
++    }
++
++    // MARK: Cancelled
++
++    @Test("Closing the confirm screen cancels: no Face ID, no bolus, no waiting time") func cancelled() async {
++        await service.press(.small)
++        service.sheetClosed()
++        #expect(service.phase == .idle)
++        #expect(!service.isSheetPresented)
++        #expect(service.confirm() == nil)
++        #expect(access.unlockCount == 0)
++        #expect(access.boluses.isEmpty)
++        #expect(store.press == nil)
++        #expect(notes.results == ["cancelled"])
++    }
++
++    @Test("Refused Face ID cancels, whether it throws or returns false") func notAuthenticated() async {
++        for result in [Result<Bool, Error>.failure(TestFailure()), .success(false)] {
++            let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++            let store = InMemoryMealButtonPressStore()
++            let notes = RecordingMealButtonNotes()
++            let service = Self.makeService(access, store, notes, clock)
++            access.unlockResult = result
++            await service.press(.small)
++            await service.confirm()?.value
++            #expect(access.boluses.isEmpty)
++            #expect(access.targets.isEmpty)
++            #expect(store.press == nil)
++            #expect(service.phase == .idle)
++            #expect(notes.results == ["cancelled"])
++            #expect(notes.reasons == ["authentication"])
++        }
++    }
++
++    // MARK: The answer of the pump
++
++    @Test("Failed: no target, no retry, and the waiting time is cleared") func failed() async {
++        access.bolusResult = .failed(message: "refused")
++        await pressAndConfirm()
++        #expect(access.boluses.count == 1)
++        #expect(access.targets.isEmpty)
++        #expect(store.press == nil)
++        #expect(outcome == .failed(message: "refused"))
++        #expect(notes.results == ["failed"])
++        #expect(notes.notes.first?.isTargetSet == nil)
++
++        service.sheetClosed()
++        access.bolusResult = .enacted
++        await pressAndConfirm()
++        #expect(access.boluses.count == 2, "A new press is allowed after a definite failure")
++    }
++
++    @Test("Uncertain: no target, no retry, and the waiting time stays") func uncertain() async {
++        access.bolusResult = .uncertain
++        await pressAndConfirm()
++        #expect(access.boluses.count == 1)
++        #expect(access.targets.isEmpty)
++        #expect(outcome == .uncertain)
++        #expect(notes.results == ["uncertain"])
++        #expect(store.press?.isResolved == true)
++
++        service.sheetClosed()
++        await pressAndConfirm(.large)
++        #expect(access.boluses.count == 1)
++        #expect(notes.reasons.last == "recent_press")
++    }
++
++    @Test("Given but the target fails: the user hears both, and the waiting time stays") func targetFails() async throws {
++        access.targetError = TestFailure()
++        await pressAndConfirm()
++        guard case let .given(_, isTargetSet)? = outcome else {
++            Issue.record("Expected given, got \(service.phase)")
++            return
++        }
++        #expect(!isTargetSet)
++        #expect(store.press != nil)
++        #expect(notes.results == ["given"])
++        #expect(notes.reasons == ["target_failed"])
++        #expect(notes.notes.first?.isTargetSet == false)
++    }
++
++    // MARK: At most one bolus
++
++    @Test("Both buttons and a double tap at once give one confirm screen") func doublePress() async {
++        async let first: Void = service.press(.small)
++        async let second: Void = service.press(.small)
++        async let third: Void = service.press(.large)
++        _ = await (first, second, third)
++        #expect(access.snapshotCount == 1)
++        guard case .confirming = service.phase else {
++            Issue.record("Expected the confirm screen, got \(service.phase)")
++            return
++        }
++    }
++
++    @Test("A double tap on the confirm button gives one bolus") func doubleConfirm() async {
++        await service.press(.small)
++        let first = service.confirm()
++        let second = service.confirm()
++        #expect(second == nil)
++        await first?.value
++        #expect(access.unlockCount == 1)
++        #expect(access.boluses.count == 1)
++    }
++
++    @Test("A press while the bolus is being sent is ignored") func pressWhileSending() async {
++        access.duringBolus = { [service] in
++            await service.press(.large)
++            await service.confirm()?.value
++        }
++        await pressAndConfirm()
++        #expect(access.boluses.count == 1)
++        #expect(access.snapshotCount == 2)
++        #expect(notes.results == ["given"])
++    }
++
++    @Test("Hiding the sheet while sending does not stop the press; the result brings it back") func hidden() async {
++        access.duringBolus = { [service] in await service.sheetClosed() }
++        await pressAndConfirm()
++        #expect(access.targets.count == 1)
++        #expect(service.isSheetPresented)
++        #expect(outcome != nil)
++    }
++
++    @Test("A result that was not closed is shown again before a new press") func resultFirst() async {
++        await pressAndConfirm()
++        let finished = service.phase
++        await service.press(.large)
++        #expect(service.phase == finished)
++        #expect(service.isSheetPresented)
++        #expect(access.snapshotCount == 2)
++    }
++
++    @Test("A second press within 2 hours is blocked, after it is allowed") func cooldown() async {
++        await pressAndConfirm()
++        service.sheetClosed()
++        await pressAndConfirm(.large)
++        #expect(notes.reasons.last == "recent_press")
++        service.sheetClosed()
++
++        clock.now = clock.now.addingTimeInterval(120 * 60 + 1)
++        access.current = MealButtonFixture.snapshot(now: clock.now)
++        await pressAndConfirm()
++        #expect(access.boluses.count == 2)
++    }
++
++    @Test("The app stops between sending and the answer: the press still counts, and is reported once") func appKilled() async {
++        var atBolus: MealButtonPress?
++        access.duringBolus = { [store] in atBolus = store.press }
++        await pressAndConfirm()
++
++        // What the next launch finds is what was stored when the command went out.
++        let diskStore = InMemoryMealButtonPressStore()
++        diskStore.press = atBolus
++        let newNotes = RecordingMealButtonNotes()
++        let newAccess = FakeMealButtonAccess(MealButtonFixture.snapshot())
++        let relaunched = Self.makeService(newAccess, diskStore, newNotes, clock)
++        #expect(newNotes.results == ["uncertain"])
++        #expect(newNotes.reasons == ["interrupted"])
++        #expect(newNotes.notes.first?.pressId == atBolus?.id)
++
++        await relaunched.press(.large)
++        #expect(newNotes.reasons.last == "recent_press")
++        #expect(newAccess.boluses.isEmpty)
++
++        let again = RecordingMealButtonNotes()
++        _ = Self.makeService(newAccess, diskStore, again, clock)
++        #expect(again.notes.isEmpty)
++    }
++
++    // MARK: Settings
++
++    @Test("Saving settings needs Face ID") func saveSettings() async {
++        var changed = MealButtonFixture.settings
++        changed.small.target = 120
++        access.unlockResult = .failure(TestFailure())
++        #expect(await service.saveSettings(changed) == false)
++        access.unlockResult = .success(false)
++        #expect(await service.saveSettings(changed) == false)
++        #expect(access.writtenSettings.isEmpty)
++        access.unlockResult = .success(true)
++        #expect(await service.saveSettings(changed))
++        #expect(access.writtenSettings == [changed])
++    }
++
++    @Test("Buttons without values or above a maximum are disabled") func disabledButtons() {
++        #expect(service.isEnabled)
++        #expect(service.disabled.isEmpty)
++        access.current.settings.small.bolus = nil
++        access.current.maxBolus = MealButtonFixture.decimal("0.7")
++        service.refresh()
++        #expect(service.disabled == [.small: .notSet, .large: .aboveMaxBolus])
++        access.current.settings.isEnabled = false
++        service.refresh()
++        #expect(!service.isEnabled)
++    }
++}
++
++@Suite("Meal buttons: pump answer, note and stored press") struct MealButtonPartsTests {
++    private struct TestFailure: Error {}
++
++    // MARK: The bolus call
++
++    @Test("The answers of the pump") func answers() async {
++        #expect(await MealButtonBolusCall.run { $0(.enacted(message: "")) } == .enacted)
++        #expect(await MealButtonBolusCall.run { $0(.failed(message: "no", error: nil)) } == .failed(message: "no"))
++        #expect(
++            await MealButtonBolusCall.run { $0(.uncertainDelivery(message: "", error: TestFailure())) } == .uncertain
++        )
++    }
++
++    @Test("The first answer counts; a command without an answer is uncertain") func oddAnswers() async {
++        #expect(await MealButtonBolusCall.run { $0(.enacted(message: ""))
++            $0(.failed(message: "", error: nil)) } == .enacted)
++        #expect(await MealButtonBolusCall.run { _ in } == .uncertain)
++        #expect(await MealButtonBolusCall.run(timeout: 0.1) { _ in
++            try? await Task.sleep(nanoseconds: 2_000_000_000)
++        } == .uncertain)
++    }
++
++    // MARK: The note
++
++    @Test("The note carries the press and only numbers and fixed words") func note() throws {
++        let note = MealButtonNote(
++            pressId: "id",
++            button: .large,
++            result: .blocked,
++            reason: MealButtonBlock.low.rawValue,
++            bolus: MealButtonFixture.decimal("0.8"),
++            target: 100,
++            duration: 45,
++            measurements: MealButtonMeasurements(glucose: 90, smoothed: nil, rate: -3, smoothedRate: nil, iob: 1),
++            createdAt: MealButtonFixture.now
++        )
++        let treatment = note.treatment(formatter: ISO8601DateFormatter())
++        #expect(treatment["eventType"] as? String == "Note")
++        #expect(treatment["enteredBy"] as? String == "trio-meal-button")
++        #expect(treatment["notes"] as? String == "meal button large: blocked (low), 0.8 U, target 100 mg/dL for 45 min")
++        #expect(JSONSerialization.isValidJSONObject(treatment))
++        let press = try #require(treatment["trioMealButton"] as? [String: Any])
++        #expect(press["result"] as? String == "blocked")
++        #expect(press["reason"] as? String == "low")
++        #expect((press["glucose"] as? NSDecimalNumber)?.decimalValue == 90)
++        #expect((press["rate5min"] as? NSDecimalNumber)?.decimalValue == -3)
++        #expect(press["smoothedGlucose"] is NSNull)
++        #expect(press["targetSet"] is NSNull)
++    }
++
++    // MARK: The stored press
++
++    private func press(at date: Date) -> MealButtonPress {
++        MealButtonPress(
++            id: UUID().uuidString,
++            button: .small,
++            bolus: MealButtonFixture.decimal("0.15"),
++            target: 100,
++            duration: 45,
++            date: date,
++            isResolved: false
++        )
++    }
++
++    private func newDirectory() -> URL {
++        FileManager.default.temporaryDirectory.appendingPathComponent("MealButtonTests-\(UUID().uuidString)", isDirectory: true)
++    }
++
++    @Test("A stored press is there for a new instance, until it is cleared") func file() {
++        let directory = newDirectory()
++        defer { try? FileManager.default.removeItem(at: directory) }
++        let store = FileMealButtonPressStore(directory: directory)
++        #expect(store.lastPress() == .never)
++        for _ in 0 ..< 200 {
++            let stored = press(at: Date().addingTimeInterval(-Double.random(in: 0 ... 1_000_000)))
++            #expect(store.save(stored))
++            #expect(FileMealButtonPressStore(directory: directory).load() == stored)
++            #expect(FileMealButtonPressStore(directory: directory).lastPress() == .at(stored.date))
++        }
++        store.clear()
++        #expect(FileMealButtonPressStore(directory: directory).lastPress() == .never)
++    }
++
++    @Test("A damaged file counts as a press when it was written; an unreadable one is unknown") func damaged() throws {
++        let directory = newDirectory()
++        defer { try? FileManager.default.removeItem(at: directory) }
++        let folder = directory.appendingPathComponent("MealButtons", isDirectory: true)
++        let file = folder.appendingPathComponent("last-press.json")
++        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++        try Data("damaged".utf8).write(to: file)
++        guard case let .at(date) = FileMealButtonPressStore(directory: directory).lastPress() else {
++            Issue.record("Expected the date of the file")
++            return
++        }
++        #expect(abs(date.timeIntervalSinceNow) < 60)
++
++        // A folder in its place: there is something, but it cannot be read.
++        try FileManager.default.removeItem(at: file)
++        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
++        #expect(FileMealButtonPressStore(directory: directory).lastPress() == .unavailable)
++    }
++
++    @Test("A press that cannot be written is not stored") func notWritable() throws {
++        let file = newDirectory()
++        try Data().write(to: file)
++        defer { try? FileManager.default.removeItem(at: file) }
++        #expect(!FileMealButtonPressStore(directory: file).save(press(at: Date())))
++    }
++
++    // MARK: The normal target
++
++    @Test("The normal target is the scheduled one at that moment, in mg/dL; none is unknown") func normalTarget() throws {
++        let noon = try #require(Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: MealButtonFixture.now))
++        let night = try #require(Calendar.current.date(bySettingHour: 2, minute: 0, second: 0, of: MealButtonFixture.now))
++        let schedule = BGTargets(units: .mgdL, userPreferredUnits: .mgdL, targets: [
++            BGTargetEntry(low: 120, high: 120, start: "00:00:00", offset: 0),
++            BGTargetEntry(low: 105, high: 105, start: "08:00:00", offset: 480)
++        ])
++        #expect(LiveMealButtonAccess.normalTarget(in: schedule, at: night) == 120)
++        #expect(LiveMealButtonAccess.normalTarget(in: schedule, at: noon) == 105)
++        let mmol = BGTargets(units: .mmolL, userPreferredUnits: .mmolL, targets: [
++            BGTargetEntry(low: 6, high: 6, start: "00:00:00", offset: 0)
++        ])
++        #expect(LiveMealButtonAccess.normalTarget(in: mmol, at: noon) == 108)
++        #expect(LiveMealButtonAccess.normalTarget(in: nil, at: noon) == nil)
++        #expect(LiveMealButtonAccess.normalTarget(
++            in: BGTargets(units: .mgdL, userPreferredUnits: .mgdL, targets: []),
++            at: noon
++        ) == nil)
++    }
++}
++
++@Suite("Meal buttons: reading the store", .serialized) struct MealButtonStoreReaderTests {
++    let stack: CoreDataStack
++    let context: NSManagedObjectContext
++    let now = Date()
++
++    init() async throws {
++        stack = try await CoreDataStack.createForTests()
++        context = stack.newTaskContext()
++    }
++
++    private func add(_ glucose: Int16, minutesAgo: Double, smoothed: Int? = nil, isManual: Bool = false) async throws {
++        try await context.perform {
++            let row = GlucoseStored(context: context)
++            row.id = UUID()
++            row.date = now.addingTimeInterval(-minutesAgo * 60)
++            row.glucose = glucose
++            row.smoothedGlucose = smoothed.map { NSDecimalNumber(value: $0) }
++            row.isManual = isManual
++            try context.save()
++        }
++    }
++
++    private func addTempTarget(minutesAgo: Double, duration: Int, isEnabled: Bool = true) async throws {
++        try await context.perform {
++            let row = TempTargetStored(context: context)
++            row.id = UUID()
++            row.date = now.addingTimeInterval(-minutesAgo * 60)
++            row.duration = NSDecimalNumber(value: duration)
++            row.target = 100
++            row.enabled = isEnabled
++            try context.save()
++        }
++    }
++
++    @Test("Sensor and fingerstick readings are kept apart, newest first, with smoothed values") func glucose() async throws {
++        try await add(150, minutesAgo: 6, smoothed: 148)
++        try await add(140, minutesAgo: 1)
++        try await add(95, minutesAgo: 2, isManual: true)
++        try await add(200, minutesAgo: 45)
++        let read = try await MealButtonStoreReader.glucose(in: stack.newTaskContext(), now: now)
++        #expect(read.sensor.map(\.raw) == [140, 150])
++        #expect(read.sensor.map(\.smoothed) == [nil, 148])
++        #expect(read.manual.map(\.raw) == [95])
++    }
++
++    @Test("An enabled temporary target counts until its time is up") func tempTarget() async throws {
++        func isActive() async throws -> Bool {
++            try await MealButtonStoreReader.isTempTargetActive(in: stack.newTaskContext(), now: now)
++        }
++        #expect(try await !isActive())
++        try await addTempTarget(minutesAgo: 60, duration: 30)
++        try await addTempTarget(minutesAgo: 5, duration: 30, isEnabled: false)
++        #expect(try await !isActive())
++        try await addTempTarget(minutesAgo: 5, duration: 30)
++        #expect(try await isActive())
++    }
++}
+diff --git a/TrioTests/MealButtonTests/MealButtonTestSupport.swift b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
+new file mode 100644
+index 000000000..40f6ed442
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
+@@ -0,0 +1,146 @@
++import Foundation
++@testable import Trio
++
++/// Round numbers for tests only.
++enum MealButtonFixture {
++    static let now = Date(timeIntervalSince1970: 1_800_000_000)
++
++    static func decimal(_ text: String) -> Decimal { Decimal(string: text, locale: Locale(identifier: "en_US_POSIX"))! }
++
++    static var settings: MealButtonSettings {
++        MealButtonSettings(
++            isEnabled: true,
++            small: MealButtonValues(bolus: decimal("0.4"), target: 100, duration: 45, maxBolus: decimal("1.2")),
++            large: MealButtonValues(bolus: decimal("0.8"), target: 100, duration: 45, maxBolus: decimal("1.2")),
++            limits: MealButtonLimits()
++        )
++    }
++
++    static func minutesAgo(_ minutes: Double, _ now: Date = now) -> Date { now.addingTimeInterval(-minutes * 60) }
++
++    /// Two readings 5 minutes apart, the newest one minute old.
++    static func readings(
++        from before: Decimal,
++        to current: Decimal,
++        smoothed: (from: Decimal, to: Decimal)? = nil,
++        now: Date = now
++    ) -> [MealButtonReading] {
++        [
++            MealButtonReading(date: minutesAgo(6, now), raw: before, smoothed: smoothed?.from),
++            MealButtonReading(date: minutesAgo(1, now), raw: current, smoothed: smoothed?.to)
++        ]
++    }
++
++    /// Everything in order: a press of either button is allowed.
++    static func snapshot(now: Date = now) -> MealButtonSnapshot {
++        MealButtonSnapshot(
++            settings: settings,
++            units: .mgdL,
++            isSmoothingOn: false,
++            readings: readings(from: 150, to: 150, now: now),
++            manualReadings: [],
++            normalTarget: 110,
++            iob: 1,
++            maxBolus: 5,
++            maxIOB: 6,
++            lastLoop: minutesAgo(2, now),
++            pump: MealButtonPump(roundedBolus: decimal("0.4"), isSuspended: false, isBolusing: false, reservoir: 100),
++            isTempTargetActive: false
++        )
++    }
++
++    static func evaluate(
++        _ button: MealButton = .small,
++        lastPress: MealButtonLastPress = .never,
++        _ change: (inout MealButtonSnapshot) -> Void = { _ in }
++    ) -> MealButtonDecision {
++        var changed = snapshot()
++        change(&changed)
++        return MealButtonRules.evaluate(button, MealButtonInputs(snapshot: changed, lastPress: lastPress, now: now))
++    }
++}
++
++extension MealButtonDecision {
++    var isAllowed: Bool {
++        if case .allowed = self { return true }
++        return false
++    }
++}
++
++final class FakeMealButtonAccess: MealButtonAccess {
++    var current: MealButtonSnapshot
++    /// Runs inside `unlock`, as if the world changed while Face ID showed.
++    var duringUnlock: (() -> Void)?
++    var unlockResult: Result<Bool, Error> = .success(true)
++    var bolusResult = MealButtonBolusResult.enacted
++    /// Runs when the bolus is sent, before its answer.
++    var duringBolus: (() async -> Void)?
++    var targetError: Error?
++    private(set) var snapshotCount = 0
++    private(set) var unlockCount = 0
++    private(set) var boluses: [Decimal] = []
++    private(set) var targets: [(target: Decimal, duration: Decimal)] = []
++    private(set) var writtenSettings: [MealButtonSettings] = []
++
++    init(_ snapshot: MealButtonSnapshot) { current = snapshot }
++
++    func snapshot(for _: MealButton) async -> MealButtonSnapshot {
++        snapshotCount += 1
++        await Task.yield()
++        return current
++    }
++
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?) { (current.maxBolus, current.maxIOB) }
++    func settings() -> MealButtonSettings { current.settings }
++
++    func writeSettings(_ settings: MealButtonSettings) {
++        writtenSettings.append(settings)
++        current.settings = settings
++    }
++
++    func unlock() async throws -> Bool {
++        unlockCount += 1
++        await Task.yield()
++        duringUnlock?()
++        return try unlockResult.get()
++    }
++
++    func enactBolus(_ configuredBolus: Decimal) async -> MealButtonBolusResult {
++        boluses.append(configuredBolus)
++        await duringBolus?()
++        return bolusResult
++    }
++
++    func startTempTarget(_ target: Decimal, duration: Decimal) async throws {
++        if let targetError { throw targetError }
++        targets.append((target, duration))
++    }
++}
++
++final class InMemoryMealButtonPressStore: MealButtonPressStore {
++    var press: MealButtonPress?
++    var isUnavailable = false
++    var failsToSave = false
++
++    func lastPress() -> MealButtonLastPress {
++        if isUnavailable { return .unavailable }
++        return press.map { .at($0.date) } ?? .never
++    }
++
++    func load() -> MealButtonPress? { isUnavailable ? nil : press }
++
++    func save(_ press: MealButtonPress) -> Bool {
++        if failsToSave { return false }
++        self.press = press
++        return true
++    }
++
++    func clear() { press = nil }
++}
++
++final class RecordingMealButtonNotes: MealButtonNoteSink {
++    private(set) var notes: [MealButtonNote] = []
++    func post(_ note: MealButtonNote) { notes.append(note) }
++    var results: [String] { notes.map(\.result.rawValue) }
++    var reasons: [String?] { notes.map(\.reason) }
++}
