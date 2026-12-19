@@ -3765,10 +3765,10 @@ index 000000000..31c51d289
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonLiveTests.swift b/TrioTests/MealButtonTests/MealButtonLiveTests.swift
 new file mode 100644
-index 000000000..7514280bc
+index 000000000..291e2dd53
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonLiveTests.swift
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,382 @@
 +import Combine
 +import CoreData
 +import Foundation
@@ -4108,31 +4108,35 @@ index 000000000..7514280bc
 +        access = LiveMealButtonAccess(resolver: resolver, contextProvider: { context })
 +    }
 +
-+    /// What the app answered, and whether the pump got a command.
-+    private func enact(_ amount: String) async -> (isFailed: Bool, isUncertain: Bool, hasBolus: Bool) {
-+        let before = pump.state.unfinalizedBolus
++    private func enact(_ amount: String) async -> (isFailed: Bool, isUncertain: Bool) {
 +        let result = await access.enactBolus(MealButtonFixture.decimal(amount))
-+        var isFailed = false
-+        if case .failed = result { isFailed = true }
-+        return (isFailed, result == .uncertain, pump.state.unfinalizedBolus != before)
++        if case .failed = result { return (true, false) }
++        return (false, result == .uncertain)
++    }
++
++    /// The simulated pump marks every bolus command it gets, before it looks at anything else.
++    private func expectRefusedBeforePump(_ amount: String, _ comment: Comment) async {
++        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = true
++        pump.state.deliveryIsUncertain = false
++        #expect(await enact(amount).isFailed, comment)
++        #expect(!pump.state.deliveryIsUncertain, comment)
++        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = false
 +    }
 +
 +    @Test("Refused before the pump is called: a definite failure") func beforePump() async {
-+        for amount in ["0", "-1", "0.001"] {
-+            let answer = await enact(amount)
-+            #expect(answer.isFailed && !answer.hasBolus, "\(amount)")
-+        }
++        for amount in ["0", "-1", "0.001"] { await expectRefusedBeforePump(amount, "\(amount)") }
 +        pump.state.suspendState = .suspended(Date())
-+        let suspended = await enact("0.4")
-+        #expect(suspended.isFailed && !suspended.hasBolus)
++        await expectRefusedBeforePump("0.4", "suspended")
 +        pump.state.suspendState = .resumed(Date())
++        // An empty simulated pump reports that it cannot deliver.
++        pump.state.reservoirUnitsRemaining = 0
++        await expectRefusedBeforePump("0.4", "empty")
++        pump.state.reservoirUnitsRemaining = 100
 +        pump.enactBolus(decisionId: nil, units: 3, activationType: .automatic) { _ in }
-+        let bolusing = await enact("0.4")
-+        #expect(bolusing.isFailed && !bolusing.hasBolus)
++        await expectRefusedBeforePump("0.4", "bolusing")
 +        var aps = self.aps
 +        aps.pumpManager = nil
-+        let without = await enact("0.4")
-+        #expect(without.isFailed && !without.hasBolus)
++        await expectRefusedBeforePump("0.4", "no pump")
 +    }
 +
 +    @Test("Any error of the pump itself is uncertain, also one that looks like a refusal") func fromPump() async {
@@ -4141,6 +4145,7 @@ index 000000000..7514280bc
 +        pump.state.bolusEnactmentShouldError = false
 +        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = true
 +        #expect(await enact("0.4").isUncertain)
++        #expect(pump.state.deliveryIsUncertain, "The mark that the refusals are checked with")
 +        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = false
 +        pump.state.inSignalLoss = true
 +        #expect(await enact("0.4").isUncertain)
