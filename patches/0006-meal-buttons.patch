@@ -304,10 +304,10 @@ index 56d05028f..e6d73bab9 100644
              .frame(maxWidth: .infinity)
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonRow.swift b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
 new file mode 100644
-index 000000000..ed080fcaa
+index 000000000..9a174b4d3
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,166 @@
 +import SwiftUI
 +
 +/// The two meal buttons on the home screen.
@@ -350,7 +350,7 @@ index 000000000..ed080fcaa
 +            set: { if !$0 { service.sheetClosed() } }
 +        )) {
 +            MealButtonSheet(service: service, units: units)
-+                .presentationDetents([.medium])
++                .presentationDetents([.medium, .large])
 +        }
 +    }
 +
@@ -370,13 +370,27 @@ index 000000000..ed080fcaa
 +    let units: GlucoseUnits
 +
 +    var body: some View {
++        // Scrolls, so that with large text no amount and no button falls off the sheet.
++        ScrollView {
++            content
++                .multilineTextAlignment(.center)
++                .frame(maxWidth: .infinity)
++                .padding(24)
++                .padding(.top, 8)
++        }
++        .scrollBounceBehavior(.basedOnSize)
++        // A sheet does not take over the app's upper bound on the text size.
++        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
++    }
++
++    private var content: some View {
 +        VStack(spacing: 20) {
 +            switch service.phase {
 +            case let .confirming(plan):
 +                Text(plan.button.title).font(.title2).bold()
 +                details(plan)
 +                Button { service.confirm() } label: {
-+                    Text("Give \(plan.bolus.formatted(.insulin)) U").frame(maxWidth: .infinity)
++                    Text("Give \(insulin(plan.bolus))").frame(maxWidth: .infinity)
 +                }
 +                .buttonStyle(.borderedProminent)
 +                .controlSize(.large)
@@ -399,16 +413,34 @@ index 000000000..ed080fcaa
 +                ProgressView()
 +            }
 +        }
-+        .multilineTextAlignment(.center)
-+        .padding(24)
 +    }
 +
 +    private func details(_ plan: MealButtonPlan) -> some View {
 +        VStack(spacing: 8) {
-+            LabeledContent("Bolus", value: "\(plan.bolus.formatted(.insulin)) U")
-+            LabeledContent("Temporary target", value: plan.target.formatted(withUnits: units))
-+            LabeledContent("Duration", value: String(localized: "\(plan.duration.formatted()) min"))
++            row("Bolus", insulin(plan.bolus))
++            row("Temporary target", plan.target.formatted(withUnits: units))
++            row("Duration", String(localized: "\(plan.duration.formatted()) min"))
 +        }
++    }
++
++    /// Title and value next to each other, or below each other when they do not fit: a value is never cut off.
++    private func row(_ title: LocalizedStringKey, _ value: String) -> some View {
++        ViewThatFits(in: .horizontal) {
++            HStack {
++                Text(title)
++                Spacer(minLength: 12)
++                Text(value).bold()
++            }
++            VStack {
++                Text(title)
++                Text(value).bold()
++            }
++        }
++        .accessibilityElement(children: .combine)
++    }
++
++    private func insulin(_ amount: Decimal) -> String {
++        amount.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
 +    }
 +
 +    @ViewBuilder private func result(_ outcome: MealButtonService.Outcome) -> some View {
@@ -423,7 +455,7 @@ index 000000000..ed080fcaa
 +            } else {
 +                Label("Bolus given, target not set", systemImage: "exclamationmark.triangle.fill").font(.headline)
 +                Text(
-+                    "The bolus of \(plan.bolus.formatted(.insulin)) U was given, but the temporary target could not be started. Do not press again."
++                    "The bolus of \(insulin(plan.bolus)) was given, but the temporary target could not be started. Do not press again."
 +                )
 +            }
 +        case let .failed(message):
@@ -444,10 +476,10 @@ index 000000000..ed080fcaa
 +}
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
 new file mode 100644
-index 000000000..dc3a0d14b
+index 000000000..84dccabe9
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +import SwiftUI
 +
 +/// Settings → Treatments → Meal buttons. Changes are kept in a draft and stored together after Face ID or the passcode.
@@ -547,7 +579,10 @@ index 000000000..dc3a0d14b
 +            .filter(range.contains)
 +    }
 +
-+    private func insulin(_ value: Decimal) -> String { value.formatted(.insulin) + " U" }
++    private func insulin(_ value: Decimal) -> String {
++        value.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
++    }
++
 +    private func glucose(_ value: Decimal) -> String { value.formatted(withUnits: units) }
 +    private func minutes(_ value: Decimal) -> String { String(localized: "\(value.formatted()) min") }
 +
