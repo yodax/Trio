@@ -15,9 +15,14 @@ on:
 
 jobs:
   compile:
-    name: Build and test for simulator
+    name: Build and test for simulator (${{ matrix.tree }})
     runs-on: xcode-27
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # The control runs the neighbouring tests on the same runner image without patch 0006.
+        tree: [with 0006, control without 0006]
 
     env:
       DESTINATION: "platform=iOS Simulator,name=iPhone 17,OS=27.0"
@@ -34,7 +39,9 @@ jobs:
           submodules: recursive
 
       - name: Apply patches (as build_trio.yml does)
-        run: git apply ./patches/* --allow-empty -v --whitespace=fix
+        run: |
+          if [ "${{ matrix.tree }}" = "control without 0006" ]; then rm patches/0006-meal-buttons.patch; fi
+          git apply ./patches/* --allow-empty -v --whitespace=fix
 
       - name: Resolve Swift packages
         run: |
@@ -61,10 +68,31 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             | tee build.log
 
+      - name: Boot the simulator
+        timeout-minutes: 40
+        run: |
+          # The first boot of a new simulator keeps every core busy for minutes; tests started during it time out.
+          look() { date; uptime; sysctl vm.swapusage; top -l 2 -n 8 -o cpu -stats pid,command,cpu,mem,state | tail -9; }
+          look
+          udid=$(xcrun simctl list devices available "iOS 27.0" | grep -E "^ +iPhone 17 \(" | grep -oE "[0-9A-F-]{36}" | head -n 1)
+          time xcrun simctl boot "$udid" || true
+          time xcrun simctl bootstatus "$udid" | tail -n 2
+          for i in $(seq 1 30); do
+            look
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            if [ "$load" -lt 6 ]; then break; fi
+            sleep 30
+          done
+
       - name: Run meal-button tests
+        if: matrix.tree == 'with 0006'
         timeout-minutes: 30
         run: |
           set -o pipefail
+          (while sleep 120; do date; uptime; sysctl vm.swapusage; top -l 2 -n 6 -o cpu -stats pid,command,cpu,mem | tail -7; done) &
+          monitor=$!
+          (sleep 1500; p=$(pgrep -f Trio.app/Trio | head -n 1); if [ -n "$p" ]; then sample "$p" 5 | head -n 150; fi) &
+          trap "kill $monitor $! 2>/dev/null" EXIT
           xcodebuild test-without-building \
             -workspace Trio.xcworkspace \
             -scheme "Trio Tests" \
@@ -79,6 +107,7 @@ jobs:
             2>&1 | tee test.log
 
       - name: Check that every meal-button suite ran and passed
+        if: matrix.tree == 'with 0006'
         run: |
           # A misspelled -only-testing name runs nothing and still succeeds.
           for suite in "rules" "settings" "service" "pump answer, note and stored press" "reading the store" "wiring"; do
@@ -131,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: compile-check-logs
+          name: compile-check-logs-${{ strategy.job-index }}
           path: |
             build.log
             test.log

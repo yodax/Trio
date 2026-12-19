@@ -444,10 +444,10 @@ index 000000000..ed080fcaa
 +}
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
 new file mode 100644
-index 000000000..58746ae7b
+index 000000000..dc3a0d14b
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,132 @@
 +import SwiftUI
 +
 +/// Settings → Treatments → Meal buttons. Changes are kept in a draft and stored together after Face ID or the passcode.
@@ -491,7 +491,12 @@ index 000000000..58746ae7b
 +                    "Heading below", $draft.limits.headingLowGlucose,
 +                    glucoseOptions(MealButtonRange.headingLowGlucose, mgdLStep: 1), format: glucose
 +                )
-+                picker("Within", $draft.limits.headingLowMinutes, MealButtonRange.headingLowMinutes.values(step: 5), format: minutes)
++                picker(
++                    "Within",
++                    $draft.limits.headingLowMinutes,
++                    MealButtonRange.headingLowMinutes.values(step: 5),
++                    format: minutes
++                )
 +                picker(
 +                    "Falling, when below", $draft.limits.fallingCeiling,
 +                    glucoseOptions(MealButtonRange.fallingCeiling, mgdLStep: 6), format: glucose
@@ -500,7 +505,12 @@ index 000000000..58746ae7b
 +                    "Fall in 5 minutes above", $draft.limits.fallingRate,
 +                    glucoseOptions(MealButtonRange.fallingRate, mgdLStep: 1), format: glucose
 +                )
-+                picker("Sensor reading older than", $draft.limits.sensorAge, MealButtonRange.sensorAge.values(step: 1), format: minutes)
++                picker(
++                    "Sensor reading older than",
++                    $draft.limits.sensorAge,
++                    MealButtonRange.sensorAge.values(step: 1),
++                    format: minutes
++                )
 +                picker("Last loop older than", $draft.limits.loopAge, MealButtonRange.loopAge.values(step: 1), format: minutes)
 +                picker("Time between presses", $draft.limits.cooldown, MealButtonRange.cooldown.values(step: 30), format: minutes)
 +            }
@@ -517,7 +527,8 @@ index 000000000..58746ae7b
 +    private func save() {
 +        isSaving = true
 +        Task { @MainActor in
-+            isRefused = !(await service.saveSettings(draft))
++            let isSaved = await service.saveSettings(draft)
++            isRefused = !isSaved
 +            isSaving = false
 +        }
 +    }
@@ -924,10 +935,10 @@ index 000000000..0921bd4a8
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
 new file mode 100644
-index 000000000..421852630
+index 000000000..f85100c62
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,77 @@
 +import Foundation
 +
 +/// A press whose bolus was about to be sent. Stored before the command goes to the pump.
@@ -987,7 +998,8 @@ index 000000000..421852630
 +    func save(_ press: MealButtonPress) -> Bool {
 +        do {
 +            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-+            try JSONEncoder().encode(press).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++            try JSONEncoder().encode(press)
++                .write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
 +        } catch {
 +            warning(.bolus, "Meal button: storing the press failed", error: error)
 +            return false
@@ -1702,10 +1714,10 @@ index 000000000..7196e2b43
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonRulesTests.swift b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
 new file mode 100644
-index 000000000..adaeac821
+index 000000000..c62a8167f
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,434 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -2008,11 +2020,9 @@ index 000000000..adaeac821
 +            MealButtonReading(date: Fixture.minutesAgo(Double(index)), raw: Decimal(150 + 2 * index))
 +        }
 +        for list in [readings, readings.reversed()] {
-+            let inputs = MealButtonInputs(
-+                snapshot: { var s = Fixture.snapshot(); s.readings = list; return s }(),
-+                lastPress: .never,
-+                now: Fixture.now
-+            )
++            var snapshot = Fixture.snapshot()
++            snapshot.readings = list
++            let inputs = MealButtonInputs(snapshot: snapshot, lastPress: .never, now: Fixture.now)
 +            #expect(MealButtonRules.measurements(inputs).rate == -10)
 +            #expect(MealButtonRules.evaluate(.small, inputs) == .blocked(.falling))
 +        }
