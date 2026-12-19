@@ -1702,10 +1702,10 @@ index 000000000..7196e2b43
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonRulesTests.swift b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
 new file mode 100644
-index 000000000..238596142
+index 000000000..adaeac821
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
-@@ -0,0 +1,433 @@
+@@ -0,0 +1,436 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -1792,7 +1792,8 @@ index 000000000..238596142
 +            $0.maxBolus = Fixture.decimal("0.45") } == .blocked(.aboveMaxBolus))
 +        #expect(evaluate { $0.pump?.roundedBolus = up
 +            $0.iob = Fixture.decimal("5.55") } == .blocked(.aboveMaxIOB))
-+        guard case let .allowed(plan) = evaluate({ $0.pump?.roundedBolus = up }) else {
++        let rounded = evaluate { $0.pump?.roundedBolus = up }
++        guard case let .allowed(plan) = rounded else {
 +            Issue.record("Expected allowed")
 +            return
 +        }
@@ -1809,8 +1810,10 @@ index 000000000..238596142
 +        #expect(evaluate { $0.pump?.isSuspended = true } == .blocked(.pumpNotReady))
 +        #expect(evaluate { $0.pump?.isBolusing = true } == .blocked(.pumpNotReady))
 +        #expect(evaluate { $0.pump?.reservoir = 0 } == .blocked(.pumpNotReady))
-+        #expect(evaluate { $0.pump?.reservoir = Fixture.decimal("0.4") }.isAllowed)
-+        #expect(evaluate { $0.pump?.reservoir = nil }.isAllowed)
++        let justEnough = evaluate { $0.pump?.reservoir = Fixture.decimal("0.4") }
++        #expect(justEnough.isAllowed)
++        let unknown = evaluate { $0.pump?.reservoir = nil }
++        #expect(unknown.isAllowed)
 +    }
 +
 +    // MARK: Time between presses
@@ -2141,7 +2144,7 @@ index 000000000..238596142
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonServiceTests.swift b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
 new file mode 100644
-index 000000000..1872153c3
+index 000000000..8545e79db
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
 @@ -0,0 +1,527 @@
@@ -2402,7 +2405,7 @@ index 000000000..1872153c3
 +    }
 +
 +    @Test("Hiding the sheet while sending does not stop the press; the result brings it back") func hidden() async {
-+        access.duringBolus = { [service] in await service.sheetClosed() }
++        access.duringBolus = { @MainActor [service] in service.sheetClosed() }
 +        await pressAndConfirm()
 +        #expect(access.targets.count == 1)
 +        #expect(service.isSheetPresented)
