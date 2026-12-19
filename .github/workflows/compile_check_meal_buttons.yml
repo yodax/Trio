@@ -119,13 +119,16 @@ jobs:
             -only-testing:TrioTests/MealButtonStoreReaderTests \
             -only-testing:TrioTests/MealButtonWiringTests \
             -only-testing:TrioTests/MealButtonNoteQueueTests \
+            -only-testing:TrioTests/MealButtonLiveTests \
+            -only-testing:TrioTests/MealButtonEnactTests \
+            -only-testing:TrioTests/MealButtonOracleTests \
             2>&1 | tee test.log
 
       - name: Check that every meal-button suite ran and passed
         if: matrix.tree == 'with 0006'
         run: |
           # A misspelled -only-testing name runs nothing and still succeeds.
-          for suite in "rules" "settings" "service" "texts" "pump answer, note and stored press" "reading the store" "wiring" "waiting notes"; do
+          for suite in "rules" "settings" "service" "texts" "pump answer, note and stored press" "reading the store" "wiring" "waiting notes" "live connection" "answers of the app's own bolus" "rules against the list of checks"; do
             grep -F "Suite \"Meal buttons: $suite\" passed" test.log
           done
 
