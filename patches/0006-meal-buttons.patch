@@ -2144,12 +2144,13 @@ index 000000000..adaeac821
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonServiceTests.swift b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
 new file mode 100644
-index 000000000..8545e79db
+index 000000000..8b80824c9
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
-@@ -0,0 +1,527 @@
+@@ -0,0 +1,583 @@
 +import CoreData
 +import Foundation
++import Swinject
 +import Testing
 +@testable import Trio
 +
@@ -2673,6 +2674,61 @@ index 000000000..8545e79db
 +        #expect(try await !isActive())
 +        try await addTempTarget(minutesAgo: 5, duration: 30)
 +        #expect(try await isActive())
++    }
++}
++
++/// The parts the other tests replace, resolved from the app's own container, with a store in memory.
++@Suite("Meal buttons: wiring", .serialized) struct MealButtonWiringTests {
++    let context: NSManagedObjectContext
++    let resolver: Resolver
++    let access: LiveMealButtonAccess
++
++    init() async throws {
++        let stack = try await CoreDataStack.createForTests()
++        let context = stack.newTaskContext()
++        self.context = context
++        let resolver = await TrioApp.makeResolver(adding: [TestAssembly(testContext: context)])
++        self.resolver = resolver
++        access = LiveMealButtonAccess(resolver: resolver, contextProvider: { context })
++    }
++
++    @Test("The container makes one service") func resolves() {
++        let service = resolver.resolve(MealButtonService.self)
++        #expect(service != nil)
++        #expect(service === resolver.resolve(MealButtonService.self))
++    }
++
++    @Test("Without a pump and readings the app's own data refuses the press") func refuses() async {
++        var snapshot = await access.snapshot(for: .small)
++        #expect(snapshot.pump == nil)
++        #expect(snapshot.readings == [])
++        #expect(snapshot.isTempTargetActive == false)
++        snapshot.settings = MealButtonFixture.settings
++        let decision = MealButtonRules.evaluate(
++            .small,
++            MealButtonInputs(snapshot: snapshot, lastPress: .never, now: Date())
++        )
++        #expect(!decision.isAllowed)
++    }
++
++    @Test("A bolus without a pump is a definite failure") func bolusWithoutPump() async {
++        let result = await access.enactBolus(MealButtonFixture.decimal("0.4"))
++        guard case .failed = result else {
++            Issue.record("Expected failed, got \(result)")
++            return
++        }
++    }
++
++    @Test("The temporary target runs with the button's target and duration") func tempTarget() async throws {
++        try await access.startTempTarget(100, duration: 45)
++        let snapshot = await access.snapshot(for: .small)
++        #expect(snapshot.isTempTargetActive == true)
++        let rows = try await context.perform { [context] in
++            try context.fetch(TempTargetStored.fetchRequest() as NSFetchRequest<TempTargetStored>)
++                .filter(\.enabled)
++                .map { [$0.target?.decimalValue, $0.duration?.decimalValue] }
++        }
++        #expect(rows == [[100, 45]])
 +    }
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonTestSupport.swift b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
