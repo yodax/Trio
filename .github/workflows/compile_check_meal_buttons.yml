@@ -61,8 +61,8 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             | tee build.log
 
-      - name: Run meal-button and neighbouring tests
-        id: run_tests
+      - name: Run meal-button tests
+        timeout-minutes: 30
         run: |
           set -o pipefail
           xcodebuild test-without-building \
@@ -75,6 +75,26 @@ jobs:
             -only-testing:TrioTests/MealButtonServiceTests \
             -only-testing:TrioTests/MealButtonPartsTests \
             -only-testing:TrioTests/MealButtonStoreReaderTests \
+            -only-testing:TrioTests/MealButtonWiringTests \
+            2>&1 | tee test.log
+
+      - name: Check that every meal-button suite ran and passed
+        run: |
+          # A misspelled -only-testing name runs nothing and still succeeds.
+          for suite in "rules" "settings" "service" "pump answer, note and stored press" "reading the store" "wiring"; do
+            grep -F "Suite \"Meal buttons: $suite\" passed" test.log
+          done
+
+      - name: Run neighbouring tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -workspace Trio.xcworkspace \
+            -scheme "Trio Tests" \
+            -destination "$DESTINATION" \
+            -parallel-testing-enabled NO \
             -only-testing:TrioTests/BolusSafetyValidatorTests \
             -only-testing:TrioTests/ContainerResolutionTests \
             -only-testing:TrioTests/DosingModeMigrationTests \
@@ -89,14 +109,7 @@ jobs:
             -only-testing:TrioTests/TherapyProfileModelTests \
             -only-testing:TrioTests/TherapyProfileManagerTests \
             -only-testing:TrioTests/TrioRemoteControlProfileTests \
-            2>&1 | tee test.log
-
-      - name: Check that every meal-button suite ran and passed
-        run: |
-          # A misspelled -only-testing name runs nothing and still succeeds.
-          for suite in "rules" "settings" "service" "pump answer, note and stored press" "reading the store"; do
-            grep -F "Suite \"Meal buttons: $suite\" passed" test.log
-          done
+            2>&1 | tee test-neighbours.log
 
       - name: Summary
         if: always()
@@ -110,7 +123,7 @@ jobs:
             echo ""
             echo '```'
             grep -hE "error:|BUILD (SUCCEEDED|FAILED)|TEST BUILD (SUCCEEDED|FAILED)" build.log 2>/dev/null | tail -n 40 || true
-            grep -hE "Test run with|✘|recorded an issue|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ test" test.log 2>/dev/null | tail -n 60 || true
+            grep -hE "Test run with|✘|recorded an issue|TEST (SUCCEEDED|FAILED)|Executed [0-9]+ test" test.log test-neighbours.log 2>/dev/null | tail -n 60 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -122,4 +135,5 @@ jobs:
           path: |
             build.log
             test.log
+            test-neighbours.log
           if-no-files-found: ignore
