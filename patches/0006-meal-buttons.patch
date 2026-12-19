@@ -4,6 +4,19 @@ Fork-only patch (see CLAUDE.md), applied by build_trio.yml via `git apply ./patc
 guarded by .github/workflows/patch_guard.yml. Off by default, and a button without values is disabled. This patch
 gives insulin: any change to it needs an independent verifier and the owner's OK before it reaches dev.
 
+diff --git a/Trio/Sources/Application/TrioApp.swift b/Trio/Sources/Application/TrioApp.swift
+index 7c4316638..82ac76f5a 100644
+--- a/Trio/Sources/Application/TrioApp.swift
++++ b/Trio/Sources/Application/TrioApp.swift
+@@ -85,6 +85,8 @@ extension Notification.Name {
+         _ = resolver.resolve(MealTimeReminderService.self)!
+         _ = resolver.resolve(GlucoseAlertCoordinator.self)!
+         _ = resolver.resolve(NotLoopingMonitor.self)!
++        // Reports a press the app did not finish, and sends the notes that still wait.
++        _ = resolver.resolve(MealButtonService.self)!
+         _ = DeviceAlertsStore.shared
+         // Last: needs the pump manager's AlertResponder registration and the
+         // seeded DeviceAlertsStore in place before re-presenting alerts.
 diff --git a/Trio/Sources/Assemblies/ServiceAssembly.swift b/Trio/Sources/Assemblies/ServiceAssembly.swift
 index 644de74ea..2202dd550 100644
 --- a/Trio/Sources/Assemblies/ServiceAssembly.swift
@@ -17,9 +30,1326 @@ index 644de74ea..2202dd550 100644
          container.register(CarbEntryMutationService.self) { r in BaseCarbEntryMutationService(resolver: r) }
              .inObjectScope(.container)
          container.register(AdjustmentManager.self) { r in BaseAdjustmentManager(resolver: r) }
+diff --git a/Trio/Sources/Localizations/Main/MealButtons.xcstrings b/Trio/Sources/Localizations/Main/MealButtons.xcstrings
+new file mode 100644
+index 000000000..3d62ec3a1
+--- /dev/null
++++ b/Trio/Sources/Localizations/Main/MealButtons.xcstrings
+@@ -0,0 +1,1311 @@
++{
++  "sourceLanguage" : "en",
++  "strings" : {
++    "%1$@: blocked. %2$@" : {
++      "comment" : "Nightscout note: button, reason for the refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: blocked. %2$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: geblokkeerd. %2$@"
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@, target %3$@, %4$@" : {
++      "comment" : "Nightscout note: button, amount, glucose target, duration",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@, target %3$@, %4$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@, streefwaarde %3$@, %4$@"
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@, target not set" : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@, target not set"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@, tijdelijk doel niet ingesteld"
++          }
++        }
++      }
++    },
++    "%1$@: bolus of %2$@ failed, target not set" : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus of %2$@ failed, target not set"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus van %2$@ mislukt, tijdelijk doel niet ingesteld"
++          }
++        }
++      }
++    },
++    "%1$@: bolus of %2$@ uncertain, check the pump history" : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus of %2$@ uncertain, check the pump history"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus van %2$@ onzeker, controleer de pompgeschiedenis"
++          }
++        }
++      }
++    },
++    "%1$@: bolus of %2$@ uncertain, the app stopped before the result was known" : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus of %2$@ uncertain, the app stopped before the result was known"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus van %2$@ onzeker, de app stopte voordat het resultaat bekend was"
++          }
++        }
++      }
++    },
++    "%@ U" : {
++      "comment" : "An amount of insulin in units",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ U"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ E"
++          }
++        }
++      }
++    },
++    "%@ min" : {
++      "comment" : "A number of minutes",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ min"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@ min"
++          }
++        }
++      }
++    },
++    "%@: cancelled, no bolus given" : {
++      "comment" : "Nightscout note: button",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: cancelled, no bolus given"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: geannuleerd, geen bolus gegeven"
++          }
++        }
++      }
++    },
++    "%@: cancelled, no bolus given. Face ID or the passcode was not confirmed." : {
++      "comment" : "Nightscout note: button",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: cancelled, no bolus given. Face ID or the passcode was not confirmed."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: geannuleerd, geen bolus gegeven. Face ID of de toegangscode is niet bevestigd."
++          }
++        }
++      }
++    },
++    "%@: cancelled, no bolus given. The confirm screen did not appear." : {
++      "comment" : "Nightscout note: button",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: cancelled, no bolus given. The confirm screen did not appear."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%@: geannuleerd, geen bolus gegeven. Het bevestigingsscherm verscheen niet."
++          }
++        }
++      }
++    },
++    "A meal button gave, or may have given, a bolus in the last %@ minutes." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A meal button gave, or may have given, a bolus in the last %@ minutes."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Een maaltijdknop heeft in de afgelopen %@ minuten een bolus gegeven, of misschien gegeven."
++          }
++        }
++      }
++    },
++    "A temporary target is already running. It must end or be cancelled first." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A temporary target is already running. It must end or be cancelled first."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Er loopt al een tijdelijk doel. Dat moet eerst aflopen of worden geannuleerd."
++          }
++        }
++      }
++    },
++    "A value of this button is outside its allowed range." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A value of this button is outside its allowed range."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Een waarde van deze knop valt buiten het toegestane bereik."
++          }
++        }
++      }
++    },
++    "At the current rate glucose would be below %1$@ within %2$@ minutes." : {
++      "comment" : "Reason for a refusal: a glucose value, then a number of minutes",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "At the current rate glucose would be below %1$@ within %2$@ minutes."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Als de glucose zo blijft dalen, komt die binnen %2$@ minuten onder %1$@."
++          }
++        }
++      }
++    },
++    "Bolus" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus"
++          }
++        }
++      }
++    },
++    "Bolus failed" : {
++      "comment" : "Result",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus failed"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus mislukt"
++          }
++        }
++      }
++    },
++    "Bolus given" : {
++      "comment" : "Result",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus given"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus gegeven"
++          }
++        }
++      }
++    },
++    "Bolus given, target not set" : {
++      "comment" : "Result",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus given, target not set"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus gegeven, tijdelijk doel niet ingesteld"
++          }
++        }
++      }
++    },
++    "Bolus uncertain" : {
++      "comment" : "Result",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus uncertain"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bolus onzeker"
++          }
++        }
++      }
++    },
++    "Cancel" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Cancel"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Annuleer"
++          }
++        }
++      }
++    },
++    "Checking" : {
++      "comment" : "Read aloud while the press is being checked",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Checking"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Controleren"
++          }
++        }
++      }
++    },
++    "Current IOB is unknown." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Current IOB is unknown."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De huidige IOB is onbekend."
++          }
++        }
++      }
++    },
++    "Disabled: %@" : {
++      "comment" : "Settings screen, with the reason",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Disabled: %@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Uitgeschakeld: %@"
++          }
++        }
++      }
++    },
++    "Duration" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Duration"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Duur"
++          }
++        }
++      }
++    },
++    "Fall in 5 minutes above" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Fall in 5 minutes above"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Daling in 5 min meer dan"
++          }
++        }
++      }
++    },
++    "Falling, when below" : {
++      "comment" : "Settings screen: a fall only counts below this glucose value",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Falling, when below"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Dalend en lager dan"
++          }
++        }
++      }
++    },
++    "Give %@" : {
++      "comment" : "Confirm button, with the amount of insulin",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Give %@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Geef %@"
++          }
++        }
++      }
++    },
++    "Glucose is below %1$@ and fell more than %2$@ in 5 minutes." : {
++      "comment" : "Reason for a refusal: two glucose values",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Glucose is below %1$@ and fell more than %2$@ in 5 minutes."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De glucose is lager dan %1$@ en daalde meer dan %2$@ in 5 minuten."
++          }
++        }
++      }
++    },
++    "Glucose is below the normal target." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Glucose is below the normal target."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De glucose is lager dan de normale streefwaarde."
++          }
++        }
++      }
++    },
++    "Hard maximum bolus" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Hard maximum bolus"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Hard maximum bolus"
++          }
++        }
++      }
++    },
++    "Hide" : {
++      "comment" : "Closes the sheet while the bolus is being sent",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Hide"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Verbergen"
++          }
++        }
++      }
++    },
++    "It cannot be read whether a temporary target is running." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "It cannot be read whether a temporary target is running."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Het is niet te lezen of er een tijdelijk doel loopt."
++          }
++        }
++      }
++    },
++    "Large meal" : {
++      "comment" : "Button",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Large meal"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Grote maaltijd"
++          }
++        }
++      }
++    },
++    "Last loop older than" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Last loop older than"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Laatste loop ouder dan"
++          }
++        }
++      }
++    },
++    "Max bolus or max IOB cannot be read." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Max bolus or max IOB cannot be read."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De maximale bolus of Max IOB kan niet worden gelezen."
++          }
++        }
++      }
++    },
++    "Meal buttons" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Meal buttons"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Maaltijdknoppen"
++          }
++        }
++      }
++    },
++    "No bolus given" : {
++      "comment" : "Result",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "No bolus given"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Geen bolus gegeven"
++          }
++        }
++      }
++    },
++    "Not saved: Face ID or the passcode was not confirmed." : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Not saved: Face ID or the passcode was not confirmed."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Niet opgeslagen: Face ID of de toegangscode is niet bevestigd."
++          }
++        }
++      }
++    },
++    "Not set" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Not set"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Niet ingesteld"
++          }
++        }
++      }
++    },
++    "OK" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "OK"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ok"
++          }
++        }
++      }
++    },
++    "Save" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Save"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Opslaan"
++          }
++        }
++      }
++    },
++    "Sending the bolus to the pump" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Sending the bolus to the pump"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus wordt naar de pomp gestuurd"
++          }
++        }
++      }
++    },
++    "Sensor reading older than" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Sensor reading older than"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Sensorwaarde ouder dan"
++          }
++        }
++      }
++    },
++    "Show the meal buttons" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Show the meal buttons"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Toon de maaltijdknoppen"
++          }
++        }
++      }
++    },
++    "Shows two buttons on the home screen. A press gives a fixed bolus and starts a temporary target, after a confirm screen and Face ID or the passcode. No carbs are stored." : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Shows two buttons on the home screen. A press gives a fixed bolus and starts a temporary target, after a confirm screen and Face ID or the passcode. No carbs are stored."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Toont twee knoppen op het beginscherm. Een druk geeft een vaste bolus en start een tijdelijk doel, na een bevestigingsscherm en Face ID of de toegangscode. Er worden geen koolhydraten opgeslagen."
++          }
++        }
++      }
++    },
++    "Small meal" : {
++      "comment" : "Button",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Small meal"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Kleine maaltijd"
++          }
++        }
++      }
++    },
++    "Temporary target" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Temporary target"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Tijdelijk doel"
++          }
++        }
++      }
++    },
++    "The bolus is above max bolus." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus is above max bolus."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus is hoger dan de maximale bolus."
++          }
++        }
++      }
++    },
++    "The bolus is above this button's hard maximum." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus is above this button's hard maximum."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus is hoger dan het harde maximum van deze knop."
++          }
++        }
++      }
++    },
++    "The bolus is smaller than the pump can deliver." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus is smaller than the pump can deliver."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus is kleiner dan de pomp kan geven."
++          }
++        }
++      }
++    },
++    "The bolus may have been delivered. Check the pump history. The temporary target was not set." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus may have been delivered. Check the pump history. The temporary target was not set."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus is misschien toch gegeven. Controleer de pompgeschiedenis. Het tijdelijke doel is niet ingesteld."
++          }
++        }
++      }
++    },
++    "The bolus of %@ was given, but the temporary target could not be started. Do not press again." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus of %@ was given, but the temporary target could not be started. Do not press again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus van %@ is gegeven, maar het tijdelijke doel kon niet worden gestart. Druk niet nog een keer."
++          }
++        }
++      }
++    },
++    "The bolus or the target changed since you confirmed. Press the button again." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus or the target changed since you confirmed. Press the button again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus of het tijdelijke doel is veranderd sinds je bevestiging. Druk opnieuw op de knop."
++          }
++        }
++      }
++    },
++    "The bolus would take IOB above max IOB." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus would take IOB above max IOB."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Met deze bolus zou de IOB boven Max IOB komen."
++          }
++        }
++      }
++    },
++    "The change in glucose over the last 5 minutes is unknown." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The change in glucose over the last 5 minutes is unknown."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De verandering van de glucose in de laatste 5 minuten is onbekend."
++          }
++        }
++      }
++    },
++    "The last press of a meal button cannot be read." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The last press of a meal button cannot be read."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De laatste druk op een maaltijdknop kan niet worden gelezen."
++          }
++        }
++      }
++    },
++    "The last sensor reading is more than %@ minutes old." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The last sensor reading is more than %@ minutes old."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De laatste sensorwaarde is meer dan %@ minuten oud."
++          }
++        }
++      }
++    },
++    "The last successful loop is more than %@ minutes ago." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The last successful loop is more than %@ minutes ago."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De laatste geslaagde loop is meer dan %@ minuten geleden."
++          }
++        }
++      }
++    },
++    "The meal buttons are switched off." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The meal buttons are switched off."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De maaltijdknoppen staan uit."
++          }
++        }
++      }
++    },
++    "The normal target cannot be read." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The normal target cannot be read."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De normale streefwaarde kan niet worden gelezen."
++          }
++        }
++      }
++    },
++    "The press could not be stored." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The press could not be stored."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De druk op de knop kon niet worden opgeslagen."
++          }
++        }
++      }
++    },
++    "The pump is not ready: not connected, suspended, busy with a bolus, or empty." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The pump is not ready: not connected, suspended, busy with a bolus, or empty."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De pomp is niet klaar: niet verbonden, onderbroken, bezig met een bolus, of leeg."
++          }
++        }
++      }
++    },
++    "The temporary target was not set. Check the pump history before trying again." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The temporary target was not set. Check the pump history before trying again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Het tijdelijke doel is niet ingesteld. Controleer de pompgeschiedenis voordat je het opnieuw probeert."
++          }
++        }
++      }
++    },
++    "The time of the last loop is unknown." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The time of the last loop is unknown."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Het tijdstip van de laatste loop is onbekend."
++          }
++        }
++      }
++    },
++    "There is no usable sensor reading." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "There is no usable sensor reading."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Er is geen bruikbare sensorwaarde."
++          }
++        }
++      }
++    },
++    "These checks cannot be switched off. Glucose below the normal target always blocks. The first two lines work together: a button also blocks when glucose, at its current rate, would drop below that value within that time." : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "These checks cannot be switched off. Glucose below the normal target always blocks. The first two lines work together: a button also blocks when glucose, at its current rate, would drop below that value within that time."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Deze controles kunnen niet uit. Een glucose onder de normale streefwaarde blokkeert altijd. De eerste twee regels horen bij elkaar: een knop blokkeert ook als de glucose, als die zo blijft dalen, binnen die tijd onder die waarde zou komen."
++          }
++        }
++      }
++    },
++    "This button is not set up yet." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "This button is not set up yet."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Deze knop is nog niet ingesteld."
++          }
++        }
++      }
++    },
++    "Time between presses" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Time between presses"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Tijd tussen twee keer drukken"
++          }
++        }
++      }
++    },
++    "Waiting for Face ID or the passcode" : {
++      "comment" : "Read aloud while the app waits",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Waiting for Face ID or the passcode"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wachten op Face ID of de toegangscode"
++          }
++        }
++      }
++    },
++    "When a button is blocked" : {
++      "comment" : "Settings screen",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "When a button is blocked"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wanneer een knop blokkeert"
++          }
++        }
++      }
++    },
++    "Within the next" : {
++      "comment" : "Settings screen: how many minutes ahead is looked; belongs to the line above it",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Within the next"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Binnen de komende"
++          }
++        }
++      }
++    },
++    "Would drop below" : {
++      "comment" : "Settings screen: the glucose value that must not be reached at the current rate",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Would drop below"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Zou dalen tot onder"
++          }
++        }
++      }
++    }
++  },
++  "version" : "1.0"
++}
 diff --git a/Trio/Sources/Models/MealButtonSettings.swift b/Trio/Sources/Models/MealButtonSettings.swift
 new file mode 100644
-index 000000000..d0045fb66
+index 000000000..11059c006
 --- /dev/null
 +++ b/Trio/Sources/Models/MealButtonSettings.swift
 @@ -0,0 +1,156 @@
@@ -34,8 +1364,8 @@ index 000000000..d0045fb66
 +
 +    var title: String {
 +        switch self {
-+        case .small: return String(localized: "Small meal")
-+        case .large: return String(localized: "Large meal")
++        case .small: return MealButtonText.smallMeal()
++        case .large: return MealButtonText.largeMeal()
 +        }
 +    }
 +}
@@ -179,6 +1509,105 @@ index 000000000..d0045fb66
 +        }
 +    }
 +}
+diff --git a/Trio/Sources/Models/MealButtonText.swift b/Trio/Sources/Models/MealButtonText.swift
+new file mode 100644
+index 000000000..fa7e3295f
+--- /dev/null
++++ b/Trio/Sources/Models/MealButtonText.swift
+@@ -0,0 +1,93 @@
++import Foundation
++
++/// Every text the meal buttons show. The raw value is the English text and the key in `MealButtons.xcstrings`, a table of
++/// its own, so that this feature leaves the app's large shared one alone. A language without a translation shows English.
++enum MealButtonText: String, CaseIterable, Sendable {
++    case smallMeal = "Small meal"
++    case largeMeal = "Large meal"
++    case give = "Give %@"
++    case cancel = "Cancel"
++    case hide = "Hide"
++    case ok = "OK"
++    case bolus = "Bolus"
++    case temporaryTarget = "Temporary target"
++    case duration = "Duration"
++    case units = "%@ U"
++    case minutes = "%@ min"
++    case checking = "Checking"
++    case authenticating = "Waiting for Face ID or the passcode"
++    case sending = "Sending the bolus to the pump"
++
++    case noBolusGiven = "No bolus given"
++    case bolusGiven = "Bolus given"
++    case targetNotSet = "Bolus given, target not set"
++    case targetNotSetDetail = "The bolus of %@ was given, but the temporary target could not be started. Do not press again."
++    case bolusFailed = "Bolus failed"
++    case bolusFailedDetail = "The temporary target was not set. Check the pump history before trying again."
++    case bolusUncertain = "Bolus uncertain"
++    case bolusUncertainDetail = "The bolus may have been delivered. Check the pump history. The temporary target was not set."
++
++    case switchedOff = "The meal buttons are switched off."
++    case buttonNotSet = "This button is not set up yet."
++    case outOfRange = "A value of this button is outside its allowed range."
++    case aboveHardMaximum = "The bolus is above this button's hard maximum."
++    case aboveMaxBolus = "The bolus is above max bolus."
++    case aboveMaxIOB = "The bolus would take IOB above max IOB."
++    case limitsUnknown = "Max bolus or max IOB cannot be read."
++    case recentPress = "A meal button gave, or may have given, a bolus in the last %@ minutes."
++    case pressUnknown = "The last press of a meal button cannot be read."
++    case pumpNotReady = "The pump is not ready: not connected, suspended, busy with a bolus, or empty."
++    case belowPumpStep = "The bolus is smaller than the pump can deliver."
++    case tempTargetActive = "A temporary target is already running. It must end or be cancelled first."
++    case tempTargetUnknown = "It cannot be read whether a temporary target is running."
++    case loopOld = "The last successful loop is more than %@ minutes ago."
++    case loopUnknown = "The time of the last loop is unknown."
++    case glucoseOld = "The last sensor reading is more than %@ minutes old."
++    case glucoseUnknown = "There is no usable sensor reading."
++    case rateUnknown = "The change in glucose over the last 5 minutes is unknown."
++    case targetUnknown = "The normal target cannot be read."
++    case low = "Glucose is below the normal target."
++    case headingLow = "At the current rate glucose would be below %1$@ within %2$@ minutes."
++    case falling = "Glucose is below %1$@ and fell more than %2$@ in 5 minutes."
++    case iobUnknown = "Current IOB is unknown."
++    case changed = "The bolus or the target changed since you confirmed. Press the button again."
++    case pressNotStored = "The press could not be stored."
++
++    case title = "Meal buttons"
++    case intro =
++        "Shows two buttons on the home screen. A press gives a fixed bolus and starts a temporary target, after a confirm screen and Face ID or the passcode. No carbs are stored."
++    case show = "Show the meal buttons"
++    case disabled = "Disabled: %@"
++    case hardMaximum = "Hard maximum bolus"
++    case notSet = "Not set"
++    case blockedWhen = "When a button is blocked"
++    case blockedWhenDetail =
++        "These checks cannot be switched off. Glucose below the normal target always blocks. The first two lines work together: a button also blocks when glucose, at its current rate, would drop below that value within that time."
++    case headingLowGlucose = "Would drop below"
++    case headingLowMinutes = "Within the next"
++    case fallingCeiling = "Falling, when below"
++    case fallingRate = "Fall in 5 minutes above"
++    case sensorAge = "Sensor reading older than"
++    case loopAge = "Last loop older than"
++    case cooldown = "Time between presses"
++    case save = "Save"
++    case notSaved = "Not saved: Face ID or the passcode was not confirmed."
++
++    case noteGiven = "%1$@: bolus given, %2$@, target %3$@, %4$@"
++    case noteTargetNotSet = "%1$@: bolus given, %2$@, target not set"
++    case noteBlocked = "%1$@: blocked. %2$@"
++    case noteCancelled = "%@: cancelled, no bolus given"
++    case noteNotAuthenticated = "%@: cancelled, no bolus given. Face ID or the passcode was not confirmed."
++    case noteNotShown = "%@: cancelled, no bolus given. The confirm screen did not appear."
++    case noteFailed = "%1$@: bolus of %2$@ failed, target not set"
++    case noteUncertain = "%1$@: bolus of %2$@ uncertain, check the pump history"
++    case noteInterrupted = "%1$@: bolus of %2$@ uncertain, the app stopped before the result was known"
++
++    static let table = "MealButtons"
++
++    /// The text in the app's language, with `arguments` in its `%@` places.
++    func callAsFunction(_ arguments: String...) -> String {
++        let format = Bundle.main.localizedString(forKey: rawValue, value: rawValue, table: Self.table)
++        return arguments.isEmpty ? format : String(format: format, arguments: arguments)
++    }
++}
 diff --git a/Trio/Sources/Models/TrioSettings.swift b/Trio/Sources/Models/TrioSettings.swift
 index 36b898c30..a32a0ed3c 100644
 --- a/Trio/Sources/Models/TrioSettings.swift
@@ -304,10 +1733,10 @@ index 56d05028f..e6d73bab9 100644
              .frame(maxWidth: .infinity)
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonRow.swift b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
 new file mode 100644
-index 000000000..9a174b4d3
+index 000000000..2e4b88b38
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,168 @@
 +import SwiftUI
 +
 +/// The two meal buttons on the home screen.
@@ -368,6 +1797,8 @@ index 000000000..9a174b4d3
 +struct MealButtonSheet: View {
 +    @ObservedObject var service: MealButtonService
 +    let units: GlucoseUnits
++    /// Which showing of the sheet this is.
++    @State private var showing: Int?
 +
 +    var body: some View {
 +        // Scrolls, so that with large text no amount and no button falls off the sheet.
@@ -379,6 +1810,8 @@ index 000000000..9a174b4d3
 +                .padding(.top, 8)
 +        }
 +        .scrollBounceBehavior(.basedOnSize)
++        .onAppear { showing = service.sheetAppeared() }
++        .onDisappear { if let showing { service.sheetDisappeared(showing) } }
 +        // A sheet does not take over the app's upper bound on the text size.
 +        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
 +    }
@@ -390,49 +1823,49 @@ index 000000000..9a174b4d3
 +                Text(plan.button.title).font(.title2).bold()
 +                details(plan)
 +                Button { service.confirm() } label: {
-+                    Text("Give \(insulin(plan.bolus))").frame(maxWidth: .infinity)
++                    Text(MealButtonText.give(insulin(plan.bolus))).frame(maxWidth: .infinity)
 +                }
 +                .buttonStyle(.borderedProminent)
 +                .controlSize(.large)
-+                closeButton("Cancel")
++                closeButton(.cancel)
 +            case let .authenticating(plan):
 +                Text(plan.button.title).font(.title2).bold()
 +                details(plan)
-+                ProgressView()
++                ProgressView().accessibilityLabel(MealButtonText.authenticating())
 +            case let .sending(plan):
 +                Text(plan.button.title).font(.title2).bold()
 +                details(plan)
-+                ProgressView("Sending the bolus to the pump")
-+                closeButton("Hide")
++                ProgressView(MealButtonText.sending())
++                closeButton(.hide)
 +            case let .finished(button, outcome):
 +                Text(button.title).font(.title2).bold()
 +                result(outcome)
-+                closeButton("OK")
++                closeButton(.ok)
 +            case .checking,
 +                 .idle:
-+                ProgressView()
++                ProgressView().accessibilityLabel(MealButtonText.checking())
 +            }
 +        }
 +    }
 +
 +    private func details(_ plan: MealButtonPlan) -> some View {
 +        VStack(spacing: 8) {
-+            row("Bolus", insulin(plan.bolus))
-+            row("Temporary target", plan.target.formatted(withUnits: units))
-+            row("Duration", String(localized: "\(plan.duration.formatted()) min"))
++            row(.bolus, insulin(plan.bolus))
++            row(.temporaryTarget, plan.target.formatted(withUnits: units))
++            row(.duration, MealButtonText.minutes(plan.duration.formatted()))
 +        }
 +    }
 +
 +    /// Title and value next to each other, or below each other when they do not fit: a value is never cut off.
-+    private func row(_ title: LocalizedStringKey, _ value: String) -> some View {
++    private func row(_ title: MealButtonText, _ value: String) -> some View {
 +        ViewThatFits(in: .horizontal) {
 +            HStack {
-+                Text(title)
++                Text(title())
 +                Spacer(minLength: 12)
 +                Text(value).bold()
 +            }
 +            VStack {
-+                Text(title)
++                Text(title())
 +                Text(value).bold()
 +            }
 +        }
@@ -440,46 +1873,44 @@ index 000000000..9a174b4d3
 +    }
 +
 +    private func insulin(_ amount: Decimal) -> String {
-+        amount.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
++        MealButtonText.units(amount.formatted(.insulin))
 +    }
 +
 +    @ViewBuilder private func result(_ outcome: MealButtonService.Outcome) -> some View {
 +        switch outcome {
 +        case let .blocked(message):
-+            Label("No bolus given", systemImage: "hand.raised.fill").font(.headline)
++            Label(MealButtonText.noBolusGiven(), systemImage: "hand.raised.fill").font(.headline)
 +            Text(message)
 +        case let .given(plan, isTargetSet):
 +            if isTargetSet {
-+                Label("Bolus given", systemImage: "checkmark.circle.fill").font(.headline)
++                Label(MealButtonText.bolusGiven(), systemImage: "checkmark.circle.fill").font(.headline)
 +                details(plan)
 +            } else {
-+                Label("Bolus given, target not set", systemImage: "exclamationmark.triangle.fill").font(.headline)
-+                Text(
-+                    "The bolus of \(insulin(plan.bolus)) was given, but the temporary target could not be started. Do not press again."
-+                )
++                Label(MealButtonText.targetNotSet(), systemImage: "exclamationmark.triangle.fill").font(.headline)
++                Text(MealButtonText.targetNotSetDetail(insulin(plan.bolus)))
 +            }
 +        case let .failed(message):
-+            Label("Bolus failed", systemImage: "xmark.octagon.fill").font(.headline)
++            Label(MealButtonText.bolusFailed(), systemImage: "xmark.octagon.fill").font(.headline)
 +            Text(message)
-+            Text("The temporary target was not set. Check the pump history before trying again.")
++            Text(MealButtonText.bolusFailedDetail())
 +        case .uncertain:
-+            Label("Bolus uncertain", systemImage: "exclamationmark.triangle.fill").font(.headline)
-+            Text("The bolus may have been delivered. Check the pump history. The temporary target was not set.")
++            Label(MealButtonText.bolusUncertain(), systemImage: "exclamationmark.triangle.fill").font(.headline)
++            Text(MealButtonText.bolusUncertainDetail())
 +        }
 +    }
 +
-+    private func closeButton(_ title: LocalizedStringKey) -> some View {
-+        Button { service.sheetClosed() } label: { Text(title).frame(maxWidth: .infinity) }
++    private func closeButton(_ title: MealButtonText) -> some View {
++        Button { service.sheetClosed() } label: { Text(title()).frame(maxWidth: .infinity) }
 +            .buttonStyle(.bordered)
 +            .controlSize(.large)
 +    }
 +}
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
 new file mode 100644
-index 000000000..84dccabe9
+index 000000000..5bf9e502c
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonSettingsView.swift
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,133 @@
 +import SwiftUI
 +
 +/// Settings → Treatments → Meal buttons. Changes are kept in a draft and stored together after Face ID or the passcode.
@@ -494,65 +1925,63 @@ index 000000000..84dccabe9
 +    var body: some View {
 +        Form {
 +            Section(
-+                footer: Text(
-+                    "Shows two buttons on the home screen. A press gives a fixed bolus and starts a temporary target, after a confirm screen and Face ID or the passcode. No carbs are stored."
-+                )
++                footer: Text(MealButtonText.intro())
 +            ) {
-+                Toggle("Show the meal buttons", isOn: $draft.isEnabled)
++                Toggle(MealButtonText.show(), isOn: $draft.isEnabled)
 +            }
 +
 +            ForEach(MealButton.allCases) { button in
 +                Section(
 +                    header: Text(button.title),
 +                    footer: service.disabled[button].map {
-+                        Text("Disabled: \($0.message(limits: service.currentSettings.limits, units: units))")
++                        Text(MealButtonText.disabled($0.message(limits: service.currentSettings.limits, units: units)))
 +                    }
 +                ) {
-+                    optionalPicker("Bolus", $draft[button].bolus, bolusOptions, format: insulin)
-+                    optionalPicker("Hard maximum bolus", $draft[button].maxBolus, bolusOptions, format: insulin)
-+                    optionalPicker("Temporary target", $draft[button].target, targetOptions, format: glucose)
-+                    picker("Duration", $draft[button].duration, MealButtonRange.duration.values(step: 5), format: minutes)
++                    optionalPicker(.bolus, $draft[button].bolus, bolusOptions, format: insulin)
++                    optionalPicker(.hardMaximum, $draft[button].maxBolus, bolusOptions, format: insulin)
++                    optionalPicker(.temporaryTarget, $draft[button].target, targetOptions, format: glucose)
++                    picker(.duration, $draft[button].duration, MealButtonRange.duration.values(step: 5), format: minutes)
 +                }
 +            }
 +
 +            Section(
-+                header: Text("When a button is blocked"),
-+                footer: Text("These checks cannot be switched off. Glucose below the normal target always blocks.")
++                header: Text(MealButtonText.blockedWhen()),
++                footer: Text(MealButtonText.blockedWhenDetail())
 +            ) {
 +                picker(
-+                    "Heading below", $draft.limits.headingLowGlucose,
++                    .headingLowGlucose, $draft.limits.headingLowGlucose,
 +                    glucoseOptions(MealButtonRange.headingLowGlucose, mgdLStep: 1), format: glucose
 +                )
 +                picker(
-+                    "Within",
++                    .headingLowMinutes,
 +                    $draft.limits.headingLowMinutes,
 +                    MealButtonRange.headingLowMinutes.values(step: 5),
 +                    format: minutes
 +                )
 +                picker(
-+                    "Falling, when below", $draft.limits.fallingCeiling,
++                    .fallingCeiling, $draft.limits.fallingCeiling,
 +                    glucoseOptions(MealButtonRange.fallingCeiling, mgdLStep: 6), format: glucose
 +                )
 +                picker(
-+                    "Fall in 5 minutes above", $draft.limits.fallingRate,
++                    .fallingRate, $draft.limits.fallingRate,
 +                    glucoseOptions(MealButtonRange.fallingRate, mgdLStep: 1), format: glucose
 +                )
 +                picker(
-+                    "Sensor reading older than",
++                    .sensorAge,
 +                    $draft.limits.sensorAge,
 +                    MealButtonRange.sensorAge.values(step: 1),
 +                    format: minutes
 +                )
-+                picker("Last loop older than", $draft.limits.loopAge, MealButtonRange.loopAge.values(step: 1), format: minutes)
-+                picker("Time between presses", $draft.limits.cooldown, MealButtonRange.cooldown.values(step: 30), format: minutes)
++                picker(.loopAge, $draft.limits.loopAge, MealButtonRange.loopAge.values(step: 1), format: minutes)
++                picker(.cooldown, $draft.limits.cooldown, MealButtonRange.cooldown.values(step: 30), format: minutes)
 +            }
 +
-+            Section(footer: isRefused ? Text("Not saved: Face ID or the passcode was not confirmed.") : nil) {
-+                Button("Save") { save() }
++            Section(footer: isRefused ? Text(MealButtonText.notSaved()) : nil) {
++                Button(MealButtonText.save()) { save() }
 +                    .disabled(isSaving || draft == service.currentSettings)
 +            }
 +        }
-+        .navigationTitle("Meal buttons")
++        .navigationTitle(MealButtonText.title())
 +        .onAppear { service.refresh() }
 +    }
 +
@@ -580,31 +2009,31 @@ index 000000000..84dccabe9
 +    }
 +
 +    private func insulin(_ value: Decimal) -> String {
-+        value.formatted(.insulin) + String(localized: " U", comment: "Insulin unit")
++        MealButtonText.units(value.formatted(.insulin))
 +    }
 +
 +    private func glucose(_ value: Decimal) -> String { value.formatted(withUnits: units) }
-+    private func minutes(_ value: Decimal) -> String { String(localized: "\(value.formatted()) min") }
++    private func minutes(_ value: Decimal) -> String { MealButtonText.minutes(value.formatted()) }
 +
 +    private func picker(
-+        _ title: LocalizedStringKey,
++        _ title: MealButtonText,
 +        _ value: Binding<Decimal>,
 +        _ options: [Decimal],
 +        format: @escaping (Decimal) -> String
 +    ) -> some View {
-+        Picker(title, selection: value) {
++        Picker(title(), selection: value) {
 +            ForEach(Self.including(value.wrappedValue, in: options), id: \.self) { Text(format($0)).tag($0) }
 +        }
 +    }
 +
 +    private func optionalPicker(
-+        _ title: LocalizedStringKey,
++        _ title: MealButtonText,
 +        _ value: Binding<Decimal?>,
 +        _ options: [Decimal],
 +        format: @escaping (Decimal) -> String
 +    ) -> some View {
-+        Picker(title, selection: value) {
-+            Text("Not set").tag(Decimal?.none)
++        Picker(title(), selection: value) {
++            Text(MealButtonText.notSet()).tag(Decimal?.none)
 +            ForEach(Self.including(value.wrappedValue, in: options), id: \.self) { Text(format($0)).tag(Decimal?.some($0)) }
 +        }
 +    }
@@ -616,14 +2045,14 @@ index 000000000..84dccabe9
 +    }
 +}
 diff --git a/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift b/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
-index 192055370..b7571cfbb 100644
+index 192055370..57c35e830 100644
 --- a/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
 +++ b/Trio/Sources/Modules/Settings/View/Subviews/TreatmentsSettingsView.swift
 @@ -16,6 +16,7 @@ struct TreatmentsSettingsView: BaseView {
                  Text("Bolus Calculator").navigationLink(to: .bolusCalculatorConfig, from: self)
                  Text("Quick-Pick Treatments").navigationLink(to: .quickPickTreatmentsConfig, from: self)
                  Text("Meal Settings").navigationLink(to: .mealSettings, from: self)
-+                NavigationLink("Meal buttons") { MealButtonSettingsView() }
++                NavigationLink(MealButtonText.title()) { MealButtonSettingsView() }
              }
              .listRowBackground(Color.chart)
          }
@@ -841,14 +2270,14 @@ index 000000000..473ac72b0
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonNote.swift b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
 new file mode 100644
-index 000000000..0921bd4a8
+index 000000000..d879f6870
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,106 @@
 +import Foundation
-+import Swinject
 +
-+/// The Nightscout note of one press. Glucose in mg/dL, rates per 5 minutes. It never carries a name or free text.
++/// The Nightscout note of one press: a readable text in the phone's language, and the same facts as fixed words and numbers
++/// (glucose in mg/dL, rates per 5 minutes). It never carries a name or a text somebody typed.
 +struct MealButtonNote: Equatable, Sendable {
 +    enum Result: String, Sendable {
 +        case given
@@ -869,29 +2298,59 @@ index 000000000..0921bd4a8
 +    /// Whether the temporary target started; nil when no bolus was confirmed.
 +    var isTargetSet: Bool?
 +    var measurements = MealButtonMeasurements()
++    /// The refusal as it was shown.
++    var blockMessage: String?
++    /// The unit of the readable text.
++    var units = GlucoseUnits.mgdL
 +    let createdAt: Date
 +
 +    static let enteredBy = "trio-meal-button"
 +    /// Face ID and the passcode were refused or cancelled.
 +    static let authenticationReason = "authentication"
++    /// The confirm screen did not appear.
++    static let notShownReason = "not_shown"
 +    static let targetFailedReason = "target_failed"
 +    /// The app stopped before the result of the bolus was known.
 +    static let interruptedReason = "interrupted"
 +
++    /// Shown in the Nightscout graph.
 +    var text: String {
-+        var text = "meal button \(button.rawValue): \(result.rawValue)"
-+        if let reason { text += " (\(reason))" }
-+        if let bolus { text += ", \(bolus) U" }
-+        if let target, let duration { text += ", target \(target) mg/dL for \(duration) min" }
-+        return text
++        let button = self.button.title
++        let amount = bolus.map { MealButtonText.units($0.formatted(.insulin)) } ?? "?"
++        switch result {
++        case .given:
++            guard isTargetSet == true, let target, let duration
++            else { return MealButtonText.noteTargetNotSet(button, amount) }
++            let time = MealButtonText.minutes(duration.formatted())
++            return MealButtonText.noteGiven(button, amount, target.formatted(withUnits: units), time)
++        case .blocked:
++            return MealButtonText.noteBlocked(button, blockMessage ?? reason ?? "?")
++        case .cancelled:
++            switch reason {
++            case Self.authenticationReason: return MealButtonText.noteNotAuthenticated(button)
++            case Self.notShownReason: return MealButtonText.noteNotShown(button)
++            default: return MealButtonText.noteCancelled(button)
++            }
++        case .failed:
++            return MealButtonText.noteFailed(button, amount)
++        case .uncertain:
++            return reason == Self.interruptedReason
++                ? MealButtonText.noteInterrupted(button, amount)
++                : MealButtonText.noteUncertain(button, amount)
++        }
 +    }
 +
-+    func treatment(formatter: ISO8601DateFormatter) -> [String: Any] {
++    /// `id` is the field by which Nightscout tells the records of one client apart: sending the same press again replaces its
++    /// own record, and no other one.
++    func treatment(createdAt: Date) -> [String: Any] {
++        let formatter = ISO8601DateFormatter()
++        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 +        func number(_ value: Decimal?) -> Any {
 +            guard let value else { return NSNull() }
 +            return NSDecimalNumber(decimal: value)
 +        }
 +        return [
++            "id": pressId,
 +            "eventType": "Note",
 +            "enteredBy": Self.enteredBy,
 +            "created_at": formatter.string(from: createdAt),
@@ -921,51 +2380,269 @@ index 000000000..0921bd4a8
 +    /// Never throws and never waits for the upload.
 +    func post(_ note: MealButtonNote)
 +}
+diff --git a/Trio/Sources/Services/MealButtons/MealButtonNoteQueue.swift b/Trio/Sources/Services/MealButtons/MealButtonNoteQueue.swift
+new file mode 100644
+index 000000000..fd358fd8e
+--- /dev/null
++++ b/Trio/Sources/Services/MealButtons/MealButtonNoteQueue.swift
+@@ -0,0 +1,259 @@
++import Combine
++import Foundation
++import Swinject
++import UIKit
 +
-+/// Posts the notes to Nightscout in the background.
-+final class NightscoutMealButtonNoteSink: MealButtonNoteSink, Injectable {
-+    @Injected() private var keychain: Keychain!
-+    @Injected() private var settingsManager: SettingsManager!
++/// Keeps the note of every press on the phone until Nightscout has answered that it stored it.
++///
++/// Each note is one file with the request body as it is sent, so that every attempt sends the same bytes and a damaged file
++/// costs one note at most. An upload starts after a press, at the start of the app, after each loop and when the app comes to
++/// the front; it sends one note at a time, each at most once, and stops at the first failure. It only ever sends notes:
++/// nothing here can reach the pump, and no failure here reaches the press.
++final class MealButtonNoteQueue: MealButtonNoteSink {
++    typealias Transport = (URLRequest) async throws -> (Data, URLResponse)
++    typealias Site = () -> (url: URL, secret: String)?
 +
-+    init(resolver: Resolver) {
-+        injectServices(resolver)
++    static let maxCount = 100
++    static let maxAge: TimeInterval = 7 * 24 * 3600
++    /// Refusals of one note's content; the notes after it can still be accepted.
++    private static let contentErrors: Set<Int> = [400, 413, 422]
++
++    private struct Entry {
++        let milliseconds: Int64
++        let pressId: String
++        /// Only for a note that could not be written to disk.
++        var body: Data?
++
++        var fileName: String { "\(milliseconds)_\(pressId).json" }
++
++        init(milliseconds: Int64, pressId: String, body: Data?) {
++            self.milliseconds = milliseconds
++            self.pressId = pressId
++            self.body = body
++        }
++
++        init?(fileName: String) {
++            guard fileName.hasSuffix(".json") else { return nil }
++            let parts = fileName.dropLast(5).split(separator: "_", maxSplits: 1)
++            guard parts.count == 2, let milliseconds = Int64(parts[0]) else { return nil }
++            self.init(milliseconds: milliseconds, pressId: String(parts[1]), body: nil)
++        }
 +    }
 +
++    private let folder: URL
++    /// Nil while uploading is switched off or Nightscout is not set up.
++    private let site: Site
++    private let transport: Transport
++    private let clock: () -> Date
++
++    /// Guards everything below, and the files. Never held during an upload.
++    private let lock = NSLock()
++    private var unsaved: [Entry] = []
++    private var lastMilliseconds: Int64 = 0
++    private var upload: Task<Void, Never>?
++    private var triggers: AnyCancellable?
++
++    init(
++        directory: URL? = nil,
++        site: @escaping Site,
++        transport: @escaping Transport,
++        triggers: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
++        clock: @escaping () -> Date = Date.init
++    ) {
++        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
++        folder = base.appendingPathComponent("MealButtons", isDirectory: true)
++            .appendingPathComponent("pending-notes", isDirectory: true)
++        self.site = site
++        self.transport = transport
++        self.clock = clock
++        self.triggers = triggers.sink { [weak self] in self?.flush() }
++        flush()
++    }
++
++    convenience init(resolver: Resolver) {
++        let keychain = resolver.resolve(Keychain.self)!
++        let settingsManager = resolver.resolve(SettingsManager.self)!
++        self.init(
++            site: {
++                guard settingsManager.settings.isUploadEnabled,
++                      let urlString = keychain.getValue(String.self, forKey: NightscoutConfig.Config.urlKey),
++                      let url = URL(string: urlString),
++                      let secret = keychain.getValue(String.self, forKey: NightscoutConfig.Config.secretKey)
++                else { return nil }
++                return (url, secret)
++            },
++            transport: { try await URLSession.shared.data(for: $0) },
++            triggers: Publishers.Merge(
++                resolver.resolve(APSManager.self)!.lastLoopDateSubject.map { _ in },
++                Foundation.NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in }
++            ).eraseToAnyPublisher()
++        )
++    }
++
++    /// Writes the note to disk, then starts an upload in the background.
 +    func post(_ note: MealButtonNote) {
-+        info(.bolus, "Meal button note: \(note.text)")
-+        let keychain = self.keychain!
-+        let settingsManager = self.settingsManager!
-+        Task.detached(priority: .utility) {
-+            guard settingsManager.settings.isUploadEnabled,
-+                  let urlString = keychain.getValue(String.self, forKey: NightscoutConfig.Config.urlKey),
-+                  let url = URL(string: urlString),
-+                  let secret = keychain.getValue(String.self, forKey: NightscoutConfig.Config.secretKey)
-+            else { return }
-+            var components = URLComponents()
-+            components.scheme = url.scheme
-+            components.host = url.host
-+            components.port = url.port
-+            components.path = "/api/v1/treatments.json"
-+            let formatter = ISO8601DateFormatter()
-+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-+            guard let requestURL = components.url,
-+                  let body = try? JSONSerialization.data(withJSONObject: [note.treatment(formatter: formatter)])
-+            else { return }
-+            var request = URLRequest(url: requestURL)
-+            request.httpMethod = "POST"
-+            request.timeoutInterval = 60
-+            request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-+            request.addValue(secret.sha1(), forHTTPHeaderField: "api-secret")
-+            request.httpBody = body
-+            do {
-+                let (_, response) = try await URLSession.shared.data(for: request)
-+                if let http = response as? HTTPURLResponse, !(200 ..< 300).contains(http.statusCode) {
-+                    warning(.nightscout, "Meal button note upload failed with status \(http.statusCode)")
-+                }
-+            } catch {
-+                warning(.nightscout, "Meal button note upload failed", error: error)
++        info(.bolus, "Meal button note: \(note.button.rawValue) \(note.result.rawValue) \(note.reason ?? "")")
++        lock.withLock { add(note) }
++        flush()
++    }
++
++    /// Starts an upload of everything that waits, unless one is running.
++    func flush() {
++        lock.withLock {
++            guard upload == nil else { return }
++            upload = Task.detached(priority: .utility) { [weak self] in await self?.run() }
++        }
++    }
++
++    /// The running upload, for tests.
++    var currentUpload: Task<Void, Never>? { lock.withLock { upload } }
++
++    // MARK: The files, inside the lock
++
++    private func add(_ note: MealButtonNote) {
++        let waiting = entries()
++        // The result of a press is reported once. A later report of the same press knows less, not more.
++        guard !waiting.contains(where: { $0.pressId == note.pressId }) else { return }
++
++        // Nightscout 15.0.8 matches on time and type alone; 15.0.9 also looks at `id`.
++        var milliseconds = Int64((note.createdAt.timeIntervalSince1970 * 1000).rounded())
++        while milliseconds == lastMilliseconds || waiting.contains(where: { $0.milliseconds == milliseconds }) {
++            milliseconds += 1
++        }
++        lastMilliseconds = milliseconds
++
++        let treatment = note.treatment(createdAt: Date(timeIntervalSince1970: Double(milliseconds) / 1000))
++        guard let body = try? JSONSerialization.data(withJSONObject: [treatment], options: .sortedKeys) else {
++            warning(.nightscout, "Meal button note cannot be encoded")
++            return
++        }
++        let entry = Entry(milliseconds: milliseconds, pressId: note.pressId, body: body)
++        if !write(entry) { unsaved.append(entry) }
++        prune()
++    }
++
++    private func write(_ entry: Entry) -> Bool {
++        guard let body = entry.body else { return true }
++        do {
++            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++            try body.write(
++                to: folder.appendingPathComponent(entry.fileName),
++                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
++            )
++            return true
++        } catch {
++            warning(.nightscout, "Meal button note cannot be stored, it waits in memory", error: error)
++            return false
++        }
++    }
++
++    /// Everything that waits, oldest first.
++    private func entries() -> [Entry] {
++        var names: [String] = []
++        do {
++            names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
++        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
++            // Nothing was stored yet.
++        } catch {
++            warning(.nightscout, "The waiting meal button notes cannot be read", error: error)
++        }
++        return (names.compactMap(Entry.init(fileName:)) + unsaved).sorted {
++            ($0.milliseconds, $0.pressId) < ($1.milliseconds, $1.pressId)
++        }
++    }
++
++    private func prune() {
++        let oldest = Int64((clock().timeIntervalSince1970 - Self.maxAge) * 1000)
++        let waiting = entries()
++        for (index, entry) in waiting.enumerated()
++            where entry.milliseconds < oldest || waiting.count - index > Self.maxCount
++        {
++            warning(.nightscout, "Meal button note dropped without reaching Nightscout: \(entry.fileName)")
++            remove(entry)
++        }
++    }
++
++    private func remove(_ entry: Entry) {
++        unsaved.removeAll { $0.pressId == entry.pressId }
++        guard entry.body == nil else { return }
++        do {
++            try FileManager.default.removeItem(at: folder.appendingPathComponent(entry.fileName))
++        } catch {
++            // It is sent again later, and replaces itself in Nightscout.
++            warning(.nightscout, "A meal button note cannot be removed", error: error)
++        }
++    }
++
++    // MARK: The upload
++
++    private func run() async {
++        begin()
++        var attempted: Set<String> = []
++        while let (entry, body) = next(except: attempted) {
++            attempted.insert(entry.pressId)
++            guard let site = site(), let request = Self.request(body, to: site), await send(request, entry) else {
++                // Not after `next` has ended it: another upload may have started since.
++                lock.withLock { upload = nil }
++                return
 +            }
 +        }
++    }
++
++    private func begin() {
++        lock.withLock {
++            unsaved.removeAll { write($0) }
++            prune()
++        }
++    }
++
++    /// The upload ends in the same step as it finds nothing more, so that a note stored meanwhile is never left behind.
++    private func next(except attempted: Set<String>) -> (Entry, Data)? {
++        lock.withLock {
++            for entry in entries() where !attempted.contains(entry.pressId) {
++                if let body = entry.body ?? (try? Data(contentsOf: folder.appendingPathComponent(entry.fileName))) {
++                    return (entry, body)
++                }
++            }
++            upload = nil
++            return nil
++        }
++    }
++
++    /// Returns whether the next note may be tried.
++    private func send(_ request: URLRequest, _ entry: Entry) async -> Bool {
++        do {
++            let (data, response) = try await transport(request)
++            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
++            guard 200 ..< 300 ~= status else {
++                warning(.nightscout, "Meal button note upload failed with status \(status), it is tried again later")
++                return Self.contentErrors.contains(status)
++            }
++            // A redirect turns the POST into a GET, whose 200 says nothing about the note.
++            if let url = response.url, url != request.url, data.range(of: Data(entry.pressId.utf8)) == nil {
++                warning(.nightscout, "Meal button note upload was redirected, it is tried again later")
++                return false
++            }
++            lock.withLock { remove(entry) }
++            return true
++        } catch {
++            warning(.nightscout, "Meal button note upload failed, it is tried again later", error: error)
++            return false
++        }
++    }
++
++    private static func request(_ body: Data, to site: (url: URL, secret: String)) -> URLRequest? {
++        var components = URLComponents()
++        components.scheme = site.url.scheme
++        components.host = site.url.host
++        components.port = site.url.port
++        components.path = "/api/v1/treatments.json"
++        guard let url = components.url else { return nil }
++        var request = URLRequest(url: url)
++        request.httpMethod = "POST"
++        request.timeoutInterval = 60
++        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
++        request.addValue(site.secret.sha1(), forHTTPHeaderField: "api-secret")
++        request.httpBody = body
++        return request
 +    }
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
@@ -1053,10 +2730,10 @@ index 000000000..f85100c62
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonRules.swift b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
 new file mode 100644
-index 000000000..b1ce0b020
+index 000000000..002c68ad7
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,322 @@
 +import Foundation
 +
 +/// A glucose reading in mg/dL.
@@ -1343,52 +3020,48 @@ index 000000000..b1ce0b020
 +        let limits = limits.clamped
 +        func minutes(_ value: Decimal) -> String { value.formatted(.number.precision(.fractionLength(0))) }
 +        switch self {
-+        case .switchedOff: return String(localized: "The meal buttons are switched off.")
-+        case .notSet: return String(localized: "This button is not set up yet.")
-+        case .outOfRange: return String(localized: "A value of this button is outside its allowed range.")
-+        case .aboveHardMaximum: return String(localized: "The bolus is above this button's hard maximum.")
-+        case .aboveMaxBolus: return String(localized: "The bolus is above max bolus.")
-+        case .aboveMaxIOB: return String(localized: "The bolus would take IOB above max IOB.")
-+        case .limitsUnknown: return String(localized: "Max bolus or max IOB cannot be read.")
-+        case .recentPress:
-+            return String(
-+                localized: "A meal button gave, or may have given, a bolus in the last \(minutes(limits.cooldown)) minutes."
-+            )
-+        case .pressUnknown: return String(localized: "The last press of a meal button cannot be read.")
-+        case .pumpNotReady:
-+            return String(localized: "The pump is not ready: not connected, suspended, busy with a bolus, or empty.")
-+        case .belowPumpStep: return String(localized: "The bolus is smaller than the pump can deliver.")
-+        case .tempTargetActive: return String(localized: "A temporary target is running. Cancel it first.")
-+        case .tempTargetUnknown: return String(localized: "The running temporary target cannot be read.")
-+        case .loopOld:
-+            return String(localized: "The last successful loop is more than \(minutes(limits.loopAge)) minutes ago.")
-+        case .loopUnknown: return String(localized: "The time of the last loop is unknown.")
-+        case .glucoseOld:
-+            return String(localized: "The last sensor reading is more than \(minutes(limits.sensorAge)) minutes old.")
-+        case .glucoseUnknown: return String(localized: "There is no usable sensor reading.")
-+        case .rateUnknown: return String(localized: "The change in glucose over the last 5 minutes is unknown.")
-+        case .targetUnknown: return String(localized: "The normal target cannot be read.")
-+        case .low: return String(localized: "Glucose is below the normal target.")
++        case .switchedOff: return MealButtonText.switchedOff()
++        case .notSet: return MealButtonText.buttonNotSet()
++        case .outOfRange: return MealButtonText.outOfRange()
++        case .aboveHardMaximum: return MealButtonText.aboveHardMaximum()
++        case .aboveMaxBolus: return MealButtonText.aboveMaxBolus()
++        case .aboveMaxIOB: return MealButtonText.aboveMaxIOB()
++        case .limitsUnknown: return MealButtonText.limitsUnknown()
++        case .recentPress: return MealButtonText.recentPress(minutes(limits.cooldown))
++        case .pressUnknown: return MealButtonText.pressUnknown()
++        case .pumpNotReady: return MealButtonText.pumpNotReady()
++        case .belowPumpStep: return MealButtonText.belowPumpStep()
++        case .tempTargetActive: return MealButtonText.tempTargetActive()
++        case .tempTargetUnknown: return MealButtonText.tempTargetUnknown()
++        case .loopOld: return MealButtonText.loopOld(minutes(limits.loopAge))
++        case .loopUnknown: return MealButtonText.loopUnknown()
++        case .glucoseOld: return MealButtonText.glucoseOld(minutes(limits.sensorAge))
++        case .glucoseUnknown: return MealButtonText.glucoseUnknown()
++        case .rateUnknown: return MealButtonText.rateUnknown()
++        case .targetUnknown: return MealButtonText.targetUnknown()
++        case .low: return MealButtonText.low()
 +        case .headingLow:
-+            return String(
-+                localized: "Glucose is heading below \(limits.headingLowGlucose.formatted(withUnits: units)) within \(minutes(limits.headingLowMinutes)) minutes."
++            return MealButtonText.headingLow(
++                limits.headingLowGlucose.formatted(withUnits: units),
++                minutes(limits.headingLowMinutes)
 +            )
 +        case .falling:
-+            return String(
-+                localized: "Glucose is below \(limits.fallingCeiling.formatted(withUnits: units)) and fell more than \(limits.fallingRate.formatted(withUnits: units)) in 5 minutes."
++            return MealButtonText.falling(
++                limits.fallingCeiling.formatted(withUnits: units),
++                limits.fallingRate.formatted(withUnits: units)
 +            )
-+        case .iobUnknown: return String(localized: "Current IOB is unknown.")
-+        case .changed: return String(localized: "The bolus or the target changed since you confirmed. Press the button again.")
-+        case .pressNotStored: return String(localized: "The press could not be stored.")
++        case .iobUnknown: return MealButtonText.iobUnknown()
++        case .changed: return MealButtonText.changed()
++        case .pressNotStored: return MealButtonText.pressNotStored()
 +        }
 +    }
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonService.swift b/Trio/Sources/Services/MealButtons/MealButtonService.swift
 new file mode 100644
-index 000000000..7196e2b43
+index 000000000..28e3b92d0
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonService.swift
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,402 @@
 +import Foundation
 +import Swinject
 +
@@ -1449,6 +3122,9 @@ index 000000000..7196e2b43
 +    @Published private(set) var phase = Phase.idle
 +    /// Whether the sheet with the confirm screen or the result shows.
 +    @Published private(set) var isSheetPresented = false
++    /// Counts the showings of the sheet, so that a late signal of an earlier one is told apart from the current one.
++    private var showing = 0
++    private var hasAppeared = false
 +    @Published private(set) var isEnabled = false
 +    /// The buttons that cannot work with the current settings.
 +    @Published private(set) var disabled: [MealButton: MealButtonBlock] = [:]
@@ -1457,6 +3133,8 @@ index 000000000..7196e2b43
 +    private let store: MealButtonPressStore
 +    private let notes: MealButtonNoteSink
 +    private let clock: () -> Date
++    /// How long the confirm screen may take to appear before the press is cancelled.
++    private let sheetTimeout: TimeInterval
 +    /// What the confirm screen was based on, for the note when the user cancels.
 +    private var confirmMeasurements = MealButtonMeasurements()
 +
@@ -1464,12 +3142,14 @@ index 000000000..7196e2b43
 +        access: MealButtonAccess,
 +        store: MealButtonPressStore,
 +        notes: MealButtonNoteSink,
-+        clock: @escaping () -> Date = Date.init
++        clock: @escaping () -> Date = Date.init,
++        sheetTimeout: TimeInterval = 5
 +    ) {
 +        self.access = access
 +        self.store = store
 +        self.notes = notes
 +        self.clock = clock
++        self.sheetTimeout = sheetTimeout
 +        let settings = access.settings()
 +        isEnabled = settings.isEnabled
 +        disabled = Self.disabledButtons(settings: settings, access: access)
@@ -1480,7 +3160,7 @@ index 000000000..7196e2b43
 +        self.init(
 +            access: LiveMealButtonAccess(resolver: resolver),
 +            store: FileMealButtonPressStore(),
-+            notes: NightscoutMealButtonNoteSink(resolver: resolver)
++            notes: MealButtonNoteQueue(resolver: resolver)
 +        )
 +        let broadcaster = resolver.resolve(Broadcaster.self)!
 +        broadcaster.register(SettingsObserver.self, observer: self)
@@ -1541,7 +3221,7 @@ index 000000000..7196e2b43
 +            // time (another sheet was open), so it has to be closed before it can be presented again.
 +            isSheetPresented = false
 +            try? await Task.sleep(nanoseconds: 100_000_000)
-+            if case .finished = phase { isSheetPresented = true }
++            if case .finished = phase { presentSheet() }
 +            return
 +        }
 +        guard phase == .idle else { return }
@@ -1554,7 +3234,7 @@ index 000000000..7196e2b43
 +        case let .allowed(plan):
 +            confirmMeasurements = MealButtonRules.measurements(inputs)
 +            phase = .confirming(plan)
-+            isSheetPresented = true
++            cancelIfNotShown(presentSheet())
 +        }
 +    }
 +
@@ -1576,6 +3256,41 @@ index 000000000..7196e2b43
 +            phase = .idle
 +        default:
 +            break
++        }
++    }
++
++    @MainActor @discardableResult private func presentSheet() -> Int {
++        if !isSheetPresented {
++            showing += 1
++            hasAppeared = false
++            isSheetPresented = true
++        }
++        return showing
++    }
++
++    /// The sheet is on screen. Returns the showing it belongs to, for `sheetDisappeared`.
++    @MainActor func sheetAppeared() -> Int {
++        hasAppeared = true
++        return showing
++    }
++
++    /// The sheet went away. When nothing closed it (the view under it was removed, or another screen took its place), an
++    /// unconfirmed press is cancelled. After the confirm button the press goes on, and its result is kept for the next press.
++    @MainActor func sheetDisappeared(_ showing: Int) {
++        guard showing == self.showing, isSheetPresented else { return }
++        isSheetPresented = false
++        if case let .confirming(plan) = phase { finishCancelled(plan, reason: nil) }
++    }
++
++    /// A confirm screen that never appears cannot be closed either, and would keep the buttons busy. Only an unconfirmed
++    /// press is released: from the confirm button on, nothing but its own result ends it.
++    @MainActor private func cancelIfNotShown(_ showing: Int) {
++        Task { @MainActor [weak self, sheetTimeout] in
++            try? await Task.sleep(for: .seconds(sheetTimeout))
++            guard let self, showing == self.showing, !self.hasAppeared, case let .confirming(plan) = self.phase
++            else { return }
++            warning(.bolus, "Meal button: the confirm screen did not appear, the press is cancelled")
++            self.finishCancelled(plan, reason: MealButtonNote.notShownReason)
 +        }
 +    }
 +
@@ -1623,6 +3338,7 @@ index 000000000..7196e2b43
 +            target: plan.target,
 +            duration: plan.duration,
 +            measurements: MealButtonRules.measurements(inputs),
++            units: inputs.snapshot.units,
 +            createdAt: inputs.now
 +        )
 +        let outcome: Outcome
@@ -1669,6 +3385,7 @@ index 000000000..7196e2b43
 +        plan: MealButtonPlan?
 +    ) {
 +        let values = inputs.snapshot.settings[button]
++        let message = block.message(limits: inputs.snapshot.settings.limits, units: inputs.snapshot.units)
 +        notes.post(MealButtonNote(
 +            pressId: UUID().uuidString,
 +            button: button,
@@ -1678,11 +3395,11 @@ index 000000000..7196e2b43
 +            target: plan?.target ?? values.target,
 +            duration: plan?.duration ?? values.duration,
 +            measurements: MealButtonRules.measurements(inputs),
++            blockMessage: message,
++            units: inputs.snapshot.units,
 +            createdAt: inputs.now
 +        ))
-+        finish(button, .blocked(
-+            message: block.message(limits: inputs.snapshot.settings.limits, units: inputs.snapshot.units)
-+        ))
++        finish(button, .blocked(message: message))
 +    }
 +
 +    @MainActor private func finishCancelled(_ plan: MealButtonPlan, reason: String?) {
@@ -1703,7 +3420,7 @@ index 000000000..7196e2b43
 +
 +    @MainActor private func finish(_ button: MealButton, _ outcome: Outcome) {
 +        phase = .finished(button, outcome)
-+        isSheetPresented = true
++        presentSheet()
 +    }
 +
 +    /// The app stopped between storing a press and its result: the bolus may have been given. The press keeps counting for
@@ -1745,6 +3462,401 @@ index 000000000..7196e2b43
 +
 +    private func scheduleRefresh() {
 +        Task { @MainActor [weak self] in self?.refresh() }
++    }
++}
+diff --git a/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift b/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift
+new file mode 100644
+index 000000000..7b16b8f04
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift
+@@ -0,0 +1,389 @@
++import Combine
++import Foundation
++import Testing
++@testable import Trio
++
++/// Stands in for Nightscout. Keeps one record per `created_at`, `eventType` and `id`, as Nightscout's treatments do.
++private final class FakeNightscout: @unchecked Sendable {
++    enum Answer {
++        case status(Int)
++        case offline
++        case timeout
++        /// Stored, but the answer does not reach the phone.
++        case lostAnswer
++        case redirected
++    }
++
++    private let lock = NSLock()
++    private var answers: [Answer] = []
++    private var bodies: [Data] = []
++    private var requests: [URLRequest] = []
++    private var records: [String: [String: Any]] = [:]
++    private var running = 0
++    private var mostRunning = 0
++    /// Runs while a request is on its way.
++    var duringRequest: (() async -> Void)?
++
++    /// The answers to the next requests; after them everything is accepted.
++    func answer(_ next: Answer...) { lock.withLock { answers = next } }
++    var sent: [Data] { lock.withLock { bodies } }
++    var urlRequests: [URLRequest] { lock.withLock { requests } }
++    var stored: [[String: Any]] { lock.withLock { Array(records.values) } }
++    var mostAtOnce: Int { lock.withLock { mostRunning } }
++
++    func transport(_ request: URLRequest) async throws -> (Data, URLResponse) {
++        let answer = lock.withLock { () -> Answer in
++            running += 1
++            mostRunning = max(mostRunning, running)
++            requests.append(request)
++            bodies.append(request.httpBody ?? Data())
++            return answers.isEmpty ? .status(200) : answers.removeFirst()
++        }
++        defer { lock.withLock { running -= 1 } }
++        await duringRequest?()
++        func response(_ status: Int, _ url: URL? = nil) -> URLResponse {
++            HTTPURLResponse(url: url ?? request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
++        }
++        switch answer {
++        case .offline: throw URLError(.notConnectedToInternet)
++        case .timeout: throw URLError(.timedOut)
++        case .lostAnswer:
++            store(request)
++            throw URLError(.networkConnectionLost)
++        case .redirected: return (Data("[]".utf8), response(200, URL(string: "https://other.invalid/")!))
++        case let .status(status):
++            if 200 ..< 300 ~= status { store(request) }
++            return (Data("[]".utf8), response(status))
++        }
++    }
++
++    private func store(_ request: URLRequest) {
++        let treatments = (try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [[String: Any]] ?? []
++        lock.withLock {
++            for treatment in treatments {
++                let key = ["created_at", "eventType", "id"].map { treatment[$0] as? String ?? "" }.joined(separator: "|")
++                records[key] = treatment
++            }
++        }
++    }
++}
++
++@Suite("Meal buttons: waiting notes") struct MealButtonNoteQueueTests {
++    private struct TestFailure: Error {}
++
++    private let nightscout = FakeNightscout()
++    private let directory = FileManager.default.temporaryDirectory
++        .appendingPathComponent("MealButtonNotes-\(UUID().uuidString)", isDirectory: true)
++    private let clock = TestClock(MealButtonFixture.now)
++    private let triggers = PassthroughSubject<Void, Never>()
++
++    private var folder: URL { directory.appendingPathComponent("MealButtons/pending-notes", isDirectory: true) }
++    private var files: [String] {
++        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".json") }.sorted()
++    }
++
++    /// A new queue on the same folder is what the next start of the app makes.
++    private func makeQueue(isConfigured: Bool = true) -> MealButtonNoteQueue {
++        MealButtonNoteQueue(
++            directory: directory,
++            site: { isConfigured ? (URL(string: "https://nightscout.invalid")!, "secret") : nil },
++            transport: nightscout.transport,
++            triggers: triggers.eraseToAnyPublisher(),
++            clock: { [clock] in clock.now }
++        )
++    }
++
++    private func note(
++        _ pressId: String = UUID().uuidString,
++        _ result: MealButtonNote.Result = .given,
++        at date: Date = MealButtonFixture.now
++    ) -> MealButtonNote {
++        MealButtonNote(pressId: pressId, button: .small, result: result, createdAt: date)
++    }
++
++    private func settle(_ queue: MealButtonNoteQueue) async {
++        while let upload = queue.currentUpload { await upload.value }
++    }
++
++    private func retry(_ queue: MealButtonNoteQueue) async {
++        triggers.send()
++        await settle(queue)
++    }
++
++    private func decoded(_ body: Data) throws -> [String: Any] {
++        let treatments = try #require(try JSONSerialization.jsonObject(with: body) as? [[String: Any]])
++        #expect(treatments.count == 1, "One note at a time")
++        return try #require(treatments.first)
++    }
++
++    private func cleanUp() { try? FileManager.default.removeItem(at: directory) }
++
++    // MARK: Sending
++
++    @Test("A note is on disk before its first request, and gone after a 2xx answer") func success() async throws {
++        defer { cleanUp() }
++        let queue = makeQueue()
++        await settle(queue)
++        var duringRequest: [String] = []
++        nightscout.duringRequest = { [self] in duringRequest = files }
++        queue.post(note("press"))
++        await settle(queue)
++        #expect(duringRequest.count == 1)
++        #expect(files.isEmpty)
++        let request = try #require(nightscout.urlRequests.first)
++        #expect(request.httpMethod == "POST")
++        #expect(request.url?.path == "/api/v1/treatments.json")
++        #expect(request.value(forHTTPHeaderField: "api-secret") == "secret".sha1())
++        await retry(queue)
++        #expect(nightscout.sent.count == 1)
++    }
++
++    @Test("Offline, 401, 500, a timeout and a redirect keep the note; a later trigger sends the same bytes") func failures() async {
++        let answers: [FakeNightscout.Answer] = [.offline, .status(401), .status(500), .timeout, .redirected, .status(400)]
++        for answer in answers {
++            let test = MealButtonNoteQueueTests()
++            defer { test.cleanUp() }
++            let queue = test.makeQueue()
++            await test.settle(queue)
++            test.nightscout.answer(answer)
++            queue.post(test.note("press"))
++            await test.settle(queue)
++            #expect(test.nightscout.sent.count == 1, "No retry by itself after \(answer)")
++            #expect(test.files.count == 1, "Kept after \(answer)")
++            #expect(test.nightscout.stored.isEmpty)
++
++            await test.retry(queue)
++            #expect(test.files.isEmpty, "Sent after \(answer)")
++            #expect(test.nightscout.sent.count == 2)
++            #expect(Set(test.nightscout.sent).count == 1)
++            #expect(test.nightscout.stored.count == 1)
++        }
++    }
++
++    @Test("A waiting note goes out after a restart of the app, dated at the press") func restart() async throws {
++        defer { cleanUp() }
++        nightscout.answer(.offline)
++        let first = makeQueue()
++        first.post(note("press", .uncertain))
++        await settle(first)
++        #expect(files.count == 1)
++
++        clock.now = clock.now.addingTimeInterval(3 * 24 * 3600)
++        let second = makeQueue()
++        await settle(second)
++        #expect(files.isEmpty)
++        let treatment = try #require(nightscout.stored.first)
++        #expect(treatment["created_at"] as? String == "2027-01-15T08:00:00.000Z")
++        #expect((treatment["trioMealButton"] as? [String: Any])?["pressId"] as? String == "press")
++    }
++
++    @Test("A lost answer and a retry give one record, with the same time and press") func lostAnswer() async throws {
++        defer { cleanUp() }
++        let queue = makeQueue()
++        await settle(queue)
++        nightscout.answer(.lostAnswer)
++        queue.post(note("press"))
++        await settle(queue)
++        #expect(files.count == 1)
++        await retry(queue)
++        #expect(files.isEmpty)
++        #expect(nightscout.sent.count == 2)
++        let sent = try nightscout.sent.map(decoded)
++        #expect(Set(sent.map { $0["created_at"] as? String }) == ["2027-01-15T08:00:00.000Z"])
++        #expect(Set(sent.map { $0["id"] as? String }) == ["press"])
++        #expect(nightscout.stored.count == 1)
++    }
++
++    @Test("Two presses never share their time, not even in the same millisecond") func sameTime() async throws {
++        defer { cleanUp() }
++        let queue = makeQueue(isConfigured: false)
++        for _ in 0 ..< 5 { queue.post(note()) }
++        await settle(queue)
++        let sender = makeQueue()
++        await settle(sender)
++        let sent = try nightscout.sent.map(decoded)
++        #expect(Set(sent.map { $0["created_at"] as? String }).count == 5)
++        #expect(Set(sent.map { $0["id"] as? String }).count == 5)
++        #expect(nightscout.stored.count == 5)
++    }
++
++    @Test("A press has one note: the first result stays") func firstResult() async {
++        defer { cleanUp() }
++        let queue = makeQueue(isConfigured: false)
++        queue.post(note("press", .given))
++        queue.post(note("press", .uncertain))
++        await settle(queue)
++        await settle(makeQueue())
++        #expect(nightscout.stored.count == 1)
++        #expect((nightscout.stored.first?["trioMealButton"] as? [String: Any])?["result"] as? String == "given")
++    }
++
++    @Test("One upload at a time, also with triggers and new notes in between") func oneAtATime() async {
++        defer { cleanUp() }
++        let queue = makeQueue()
++        await settle(queue)
++        nightscout.duringRequest = { [triggers] in
++            triggers.send()
++            try? await Task.sleep(for: .milliseconds(5))
++        }
++        for index in 0 ..< 20 {
++            queue.post(note(at: MealButtonFixture.now.addingTimeInterval(Double(index))))
++            if index % 5 == 0 { try? await Task.sleep(for: .milliseconds(7)) }
++        }
++        await settle(queue)
++        #expect(nightscout.mostAtOnce == 1)
++        #expect(nightscout.sent.count == 20)
++        #expect(nightscout.stored.count == 20)
++        #expect(files.isEmpty)
++    }
++
++    @Test("The first failure ends the round; a note Nightscout refuses does not hold up the others") func rounds() async {
++        defer { cleanUp() }
++        let closed = makeQueue(isConfigured: false)
++        for index in 0 ..< 3 { closed.post(note(at: MealButtonFixture.now.addingTimeInterval(Double(index)))) }
++        await settle(closed)
++
++        nightscout.answer(.status(500))
++        let queue = makeQueue()
++        await settle(queue)
++        #expect(nightscout.sent.count == 1)
++        #expect(files.count == 3)
++
++        nightscout.answer(.status(400))
++        queue.flush()
++        await settle(queue)
++        #expect(nightscout.sent.count == 4)
++        #expect(files.count == 1)
++    }
++
++    // MARK: Bounds
++
++    @Test("Without Nightscout, or with uploading off, there is no request and the note waits") func notConfigured() async {
++        defer { cleanUp() }
++        let queue = makeQueue(isConfigured: false)
++        queue.post(note())
++        await settle(queue)
++        await retry(queue)
++        #expect(nightscout.sent.isEmpty)
++        #expect(files.count == 1)
++    }
++
++    @Test("At most 100 notes and 7 days: the oldest go first") func bounds() async {
++        defer { cleanUp() }
++        let queue = makeQueue(isConfigured: false)
++        for index in 0 ..< 103 { queue.post(note("press-\(index)", at: MealButtonFixture.now.addingTimeInterval(Double(index)))) }
++        await settle(queue)
++        #expect(files.count == 100)
++        #expect(files.first?.hasSuffix("_press-3.json") == true)
++        #expect(files.last?.hasSuffix("_press-102.json") == true)
++
++        clock.now = MealButtonFixture.now.addingTimeInterval(7 * 24 * 3600 + 50.5)
++        await retry(queue)
++        #expect(files.count == 52)
++        clock.now = MealButtonFixture.now.addingTimeInterval(8 * 24 * 3600)
++        await settle(makeQueue())
++        #expect(files.isEmpty)
++        #expect(nightscout.sent.isEmpty)
++    }
++
++    // MARK: The press does not depend on it
++
++    @MainActor private func press(
++        _ queue: MealButtonNoteQueue,
++        store: InMemoryMealButtonPressStore = InMemoryMealButtonPressStore(),
++        _ change: (FakeMealButtonAccess) -> Void = { _ in }
++    ) async -> (service: MealButtonService, access: FakeMealButtonAccess) {
++        let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++        change(access)
++        let service = MealButtonService(access: access, store: store, notes: queue, clock: { [clock] in clock.now })
++        await service.press(.small)
++        await service.confirm()?.value
++        return (service, access)
++    }
++
++    /// Given (with and without its target), blocked, cancelled, failed, uncertain and interrupted.
++    @Test("Every result waits for Nightscout") @MainActor func everyResult() async throws {
++        defer { cleanUp() }
++        let queue = makeQueue(isConfigured: false)
++        _ = await press(queue)
++        _ = await press(queue) { $0.targetError = TestFailure() }
++        _ = await press(queue) { $0.current.iob = nil }
++        _ = await press(queue) { $0.unlockResult = .success(false) }
++        _ = await press(queue) { $0.bolusResult = .failed(message: "") }
++        _ = await press(queue) { $0.bolusResult = .uncertain }
++        let interrupted = InMemoryMealButtonPressStore()
++        interrupted.press = MealButtonPress(
++            id: "stopped", button: .large, bolus: 1, target: 100, duration: 45, date: clock.now, isResolved: false
++        )
++        _ = MealButtonService(access: FakeMealButtonAccess(MealButtonFixture.snapshot()), store: interrupted, notes: queue)
++        await settle(queue)
++        #expect(files.count == 7)
++
++        await settle(makeQueue())
++        let results = try nightscout.sent.map(decoded).map { treatment -> String in
++            let press = treatment["trioMealButton"] as? [String: Any]
++            #expect((treatment["notes"] as? String)?.isEmpty == false)
++            return [press?["result"] as? String, press?["reason"] as? String].compactMap { $0 }.joined(separator: " ")
++        }
++        #expect(results.sorted() == [
++            "blocked iob_unknown", "cancelled authentication", "failed", "given", "given target_failed",
++            "uncertain", "uncertain interrupted"
++        ])
++    }
++
++    /// The note then goes out from memory.
++    @Test("A folder that cannot be read or written changes nothing for the press") @MainActor func brokenFolder() async throws {
++        defer { cleanUp() }
++        // A file where the folder should be.
++        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
++        try Data().write(to: directory.appendingPathComponent("MealButtons"))
++        let queue = makeQueue()
++        await settle(queue)
++        nightscout.answer(.offline)
++        let (service, access) = await press(queue)
++        guard case .finished(.small, .given(_, isTargetSet: true)) = service.phase else {
++            Issue.record("Expected given, got \(service.phase)")
++            return
++        }
++        #expect(access.boluses.count == 1)
++        #expect(access.targets.count == 1)
++        await settle(queue)
++        #expect(nightscout.stored.isEmpty)
++
++        await retry(queue)
++        #expect(nightscout.stored.count == 1)
++        await retry(queue)
++        #expect(nightscout.sent.count == 2)
++        #expect(access.boluses.count == 1, "A retry sends a note only")
++        #expect(access.targets.count == 1)
++    }
++
++    @Test("A damaged file does not hold up the other notes") func damagedFile() async throws {
++        defer { cleanUp() }
++        let closed = makeQueue(isConfigured: false)
++        closed.post(note("good"))
++        await settle(closed)
++        try Data("damaged".utf8).write(to: folder.appendingPathComponent("1799999999000_bad.json"))
++        try Data("other".utf8).write(to: folder.appendingPathComponent("unknown.json"))
++        nightscout.answer(.status(400))
++        await settle(makeQueue())
++        #expect(nightscout.stored.map { $0["id"] as? String } == ["good"])
++    }
++
++    @Test("An upload that does not answer holds up neither the press nor the next one") @MainActor func slowUpload() async {
++        defer { cleanUp() }
++        let (hold, release) = AsyncStream<Void>.makeStream()
++        nightscout.duringRequest = { for await _ in hold {} }
++        let queue = makeQueue()
++        let (service, access) = await press(queue)
++        #expect(access.boluses.count == 1)
++        #expect(access.targets.count == 1)
++        #expect(!service.phase.isBusy)
++        _ = await press(queue) { $0.current.iob = nil }
++        #expect(files.count == 2)
++        release.finish()
++        await settle(queue)
++        #expect(files.isEmpty)
++        #expect(access.boluses.count == 1)
 +    }
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonRulesTests.swift b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
@@ -2189,10 +4301,10 @@ index 000000000..c62a8167f
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonServiceTests.swift b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
 new file mode 100644
-index 000000000..8b80824c9
+index 000000000..4f2543689
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,744 @@
 +import CoreData
 +import Foundation
 +import Swinject
@@ -2218,9 +4330,10 @@ index 000000000..8b80824c9
 +        _ access: FakeMealButtonAccess,
 +        _ store: MealButtonPressStore,
 +        _ notes: RecordingMealButtonNotes,
-+        _ clock: TestClock
++        _ clock: TestClock,
++        sheetTimeout: TimeInterval = 3600
 +    ) -> MealButtonService {
-+        MealButtonService(access: access, store: store, notes: notes, clock: { clock.now })
++        MealButtonService(access: access, store: store, notes: notes, clock: { clock.now }, sheetTimeout: sheetTimeout)
 +    }
 +
 +    private func pressAndConfirm(_ button: MealButton = .small) async {
@@ -2415,6 +4528,121 @@ index 000000000..8b80824c9
 +        #expect(notes.notes.first?.isTargetSet == false)
 +    }
 +
++    // MARK: A sheet that does not show, or goes away by itself
++
++    /// Waits for a release that comes from the service itself.
++    private func waitUntilIdle(_ service: MealButtonService) async {
++        for _ in 0 ..< 500 where service.phase != .idle { try? await Task.sleep(for: .milliseconds(20)) }
++    }
++
++    @Test("A confirm screen that never appears is cancelled, and the buttons work again") func notShown() async {
++        let service = Self.makeService(access, store, notes, clock, sheetTimeout: 0.05)
++        await service.press(.small)
++        await waitUntilIdle(service)
++        #expect(service.phase == .idle)
++        #expect(!service.isSheetPresented)
++        #expect(service.confirm() == nil, "Nothing is left to confirm")
++        #expect(access.unlockCount == 0)
++        #expect(access.boluses.isEmpty)
++        #expect(store.press == nil)
++        #expect(notes.results == ["cancelled"])
++        #expect(notes.reasons == ["not_shown"])
++
++        await service.press(.large)
++        _ = service.sheetAppeared()
++        await service.confirm()?.value
++        #expect(access.boluses.count == 1)
++    }
++
++    @Test("A confirm screen that is on screen stays, however long it takes") func shown() async {
++        let service = Self.makeService(access, store, notes, clock, sheetTimeout: 0.05)
++        await service.press(.small)
++        _ = service.sheetAppeared()
++        try? await Task.sleep(for: .milliseconds(400))
++        guard case .confirming = service.phase else {
++            Issue.record("Expected the confirm screen, got \(service.phase)")
++            return
++        }
++        #expect(service.isSheetPresented)
++        #expect(notes.notes.isEmpty)
++    }
++
++    @Test("A confirm screen that goes away by itself cancels, and the buttons work again") func lostConfirm() async {
++        await service.press(.small)
++        service.sheetDisappeared(service.sheetAppeared())
++        #expect(service.phase == .idle)
++        #expect(!service.isSheetPresented)
++        #expect(service.confirm() == nil)
++        #expect(notes.results == ["cancelled"])
++        #expect(access.boluses.isEmpty)
++
++        await pressAndConfirm(.large)
++        #expect(access.boluses.count == 1)
++    }
++
++    @Test("A late signal of an earlier sheet does not close the current one") func lateSignal() async {
++        await service.press(.small)
++        let first = service.sheetAppeared()
++        service.sheetClosed()
++        await service.press(.large)
++        service.sheetDisappeared(first)
++        #expect(service.isSheetPresented)
++        guard case .confirming = service.phase else {
++            Issue.record("Expected the confirm screen, got \(service.phase)")
++            return
++        }
++    }
++
++    @Test("After the confirm button a lost sheet releases nothing: not during Face ID, not while sending") func lostWhileBusy() async {
++        let service = Self.makeService(access, store, notes, clock, sheetTimeout: 0.05)
++        let lose: @MainActor() async -> Void = { [service] in
++            service.sheetDisappeared(service.sheetAppeared())
++            service.sheetClosed()
++            try? await Task.sleep(for: .milliseconds(200))
++            #expect(service.phase.isBusy)
++            await service.press(.large)
++            #expect(service.confirm() == nil)
++        }
++        access.whileUnlocking = lose
++        access.duringBolus = lose
++        await service.press(.small)
++        await service.confirm()?.value
++        #expect(access.unlockCount == 1)
++        #expect(access.snapshotCount == 2, "Neither press in between was looked at")
++        #expect(access.boluses.count == 1)
++        #expect(notes.results == ["given"])
++        #expect(service.isSheetPresented, "The result still comes")
++    }
++
++    @Test("A lost result keeps the buttons usable, is shown again first, and never allows a second bolus") func lostResult() async {
++        for result in [MealButtonBolusResult.uncertain, .enacted] {
++            let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++            let store = InMemoryMealButtonPressStore()
++            let service = Self.makeService(access, store, RecordingMealButtonNotes(), clock, sheetTimeout: 0.05)
++            access.bolusResult = result
++            await service.press(.small)
++            let showing = service.sheetAppeared()
++            await service.confirm()?.value
++            let finished = service.phase
++            service.sheetDisappeared(showing)
++            #expect(!service.isSheetPresented)
++            #expect(!service.phase.isBusy)
++            #expect(service.phase == finished, "The result waits until it has been closed")
++
++            await service.press(.large)
++            #expect(service.isSheetPresented)
++            #expect(service.phase == finished)
++            service.sheetClosed()
++            #expect(service.phase == .idle)
++
++            await service.press(.large)
++            let message = MealButtonBlock.recentPress.message(limits: MealButtonLimits(), units: .mgdL)
++            #expect(service.phase == .finished(.large, .blocked(message: message)))
++            #expect(access.boluses.count == 1)
++            #expect(store.press != nil)
++        }
++    }
++
 +    // MARK: At most one bolus
 +
 +    @Test("Both buttons and a double tap at once give one confirm screen") func doublePress() async {
@@ -2566,12 +4794,15 @@ index 000000000..8b80824c9
 +            target: 100,
 +            duration: 45,
 +            measurements: MealButtonMeasurements(glucose: 90, smoothed: nil, rate: -3, smoothedRate: nil, iob: 1),
++            blockMessage: "Shown reason.",
 +            createdAt: MealButtonFixture.now
 +        )
-+        let treatment = note.treatment(formatter: ISO8601DateFormatter())
++        let treatment = note.treatment(createdAt: note.createdAt)
++        #expect(treatment["id"] as? String == "id")
++        #expect(treatment["created_at"] as? String == "2027-01-15T08:00:00.000Z")
 +        #expect(treatment["eventType"] as? String == "Note")
 +        #expect(treatment["enteredBy"] as? String == "trio-meal-button")
-+        #expect(treatment["notes"] as? String == "meal button large: blocked (low), 0.8 U, target 100 mg/dL for 45 min")
++        #expect(treatment["notes"] as? String == MealButtonText.noteBlocked(MealButton.large.title, "Shown reason."))
 +        #expect(JSONSerialization.isValidJSONObject(treatment))
 +        let press = try #require(treatment["trioMealButton"] as? [String: Any])
 +        #expect(press["result"] as? String == "blocked")
@@ -2580,6 +4811,35 @@ index 000000000..8b80824c9
 +        #expect((press["rate5min"] as? NSDecimalNumber)?.decimalValue == -3)
 +        #expect(press["smoothedGlucose"] is NSNull)
 +        #expect(press["targetSet"] is NSNull)
++    }
++
++    @Test("The readable text of each result, in the unit of the phone") func noteTexts() {
++        func text(_ result: MealButtonNote.Result, _ reason: String? = nil, isTargetSet: Bool? = nil) -> String {
++            MealButtonNote(
++                pressId: "id",
++                button: .small,
++                result: result,
++                reason: reason,
++                bolus: MealButtonFixture.decimal("0.4"),
++                target: 108,
++                duration: 45,
++                isTargetSet: isTargetSet,
++                units: .mmolL,
++                createdAt: MealButtonFixture.now
++            ).text
++        }
++        let title = MealButton.small.title
++        let amount = MealButtonText.units(MealButtonFixture.decimal("0.4").formatted(.insulin))
++        let target = Decimal(108).formatted(withUnits: .mmolL)
++        #expect(target.hasSuffix("mmol/L"))
++        #expect(text(.given, isTargetSet: true) == MealButtonText.noteGiven(title, amount, target, MealButtonText.minutes("45")))
++        #expect(text(.given, "target_failed", isTargetSet: false) == MealButtonText.noteTargetNotSet(title, amount))
++        #expect(text(.cancelled) == MealButtonText.noteCancelled(title))
++        #expect(text(.cancelled, "authentication") == MealButtonText.noteNotAuthenticated(title))
++        #expect(text(.cancelled, "not_shown") == MealButtonText.noteNotShown(title))
++        #expect(text(.failed) == MealButtonText.noteFailed(title, amount))
++        #expect(text(.uncertain) == MealButtonText.noteUncertain(title, amount))
++        #expect(text(.uncertain, "interrupted") == MealButtonText.noteInterrupted(title, amount))
 +    }
 +
 +    // MARK: The stored press
@@ -2722,17 +4982,29 @@ index 000000000..8b80824c9
 +    }
 +}
 +
++private final class SilentAlerts: Assembly {
++    private let alerts: SpyAlertManager
++
++    init(alerts: SpyAlertManager) { self.alerts = alerts }
++
++    func assemble(container: Container) {
++        container.register(TrioAlertManager.self) { [alerts] _ in alerts }.inObjectScope(.container)
++    }
++}
++
 +/// The parts the other tests replace, resolved from the app's own container, with a store in memory.
 +@Suite("Meal buttons: wiring", .serialized) struct MealButtonWiringTests {
 +    let context: NSManagedObjectContext
 +    let resolver: Resolver
 +    let access: LiveMealButtonAccess
++    /// Takes the alerts, so that no test sounds a real alarm.
++    let alerts = SpyAlertManager()
 +
 +    init() async throws {
 +        let stack = try await CoreDataStack.createForTests()
 +        let context = stack.newTaskContext()
 +        self.context = context
-+        let resolver = await TrioApp.makeResolver(adding: [TestAssembly(testContext: context)])
++        let resolver = await TrioApp.makeResolver(adding: [TestAssembly(testContext: context), SilentAlerts(alerts: alerts)])
 +        self.resolver = resolver
 +        access = LiveMealButtonAccess(resolver: resolver, contextProvider: { context })
 +    }
@@ -2762,6 +5034,7 @@ index 000000000..8b80824c9
 +            Issue.record("Expected failed, got \(result)")
 +            return
 +        }
++        #expect(alerts.issuedAlerts.map(\.identifier.managerIdentifier) == ["trio.aps"], "The app's own alert is still raised")
 +    }
 +
 +    @Test("The temporary target runs with the button's target and duration") func tempTarget() async throws {
@@ -2778,10 +5051,10 @@ index 000000000..8b80824c9
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonTestSupport.swift b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
 new file mode 100644
-index 000000000..40f6ed442
+index 000000000..b6a8c0cd4
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,149 @@
 +import Foundation
 +@testable import Trio
 +
@@ -2855,6 +5128,8 @@ index 000000000..40f6ed442
 +    var current: MealButtonSnapshot
 +    /// Runs inside `unlock`, as if the world changed while Face ID showed.
 +    var duringUnlock: (() -> Void)?
++    /// As `duringUnlock`, for what has to wait.
++    var whileUnlocking: (() async -> Void)?
 +    var unlockResult: Result<Bool, Error> = .success(true)
 +    var bolusResult = MealButtonBolusResult.enacted
 +    /// Runs when the bolus is sent, before its answer.
@@ -2886,6 +5161,7 @@ index 000000000..40f6ed442
 +        unlockCount += 1
 +        await Task.yield()
 +        duringUnlock?()
++        await whileUnlocking?()
 +        return try unlockResult.get()
 +    }
 +
@@ -2927,4 +5203,101 @@ index 000000000..40f6ed442
 +    func post(_ note: MealButtonNote) { notes.append(note) }
 +    var results: [String] { notes.map(\.result.rawValue) }
 +    var reasons: [String?] { notes.map(\.reason) }
++}
+diff --git a/TrioTests/MealButtonTests/MealButtonTextTests.swift b/TrioTests/MealButtonTests/MealButtonTextTests.swift
+new file mode 100644
+index 000000000..a4aea7d6b
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonTextTests.swift
+@@ -0,0 +1,91 @@
++import Foundation
++import Testing
++@testable import Trio
++
++/// Every text of the meal buttons exists in Dutch, and no text goes around `MealButtonText`.
++@Suite("Meal buttons: texts") struct MealButtonTextTests {
++    private static let missing = "<missing>"
++    /// The same word in both languages.
++    private static let sameInDutch: Set<MealButtonText> = [.bolus, .hardMaximum, .minutes]
++
++    private func bundle(_ language: String) throws -> Bundle {
++        let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
++        return try #require(Bundle(path: path))
++    }
++
++    private func text(_ text: MealButtonText, in bundle: Bundle) -> String {
++        bundle.localizedString(forKey: text.rawValue, value: Self.missing, table: MealButtonText.table)
++    }
++
++    /// The places for arguments, in the order of the arguments.
++    private func places(_ text: String) -> [String] {
++        let pattern = "%(?:[0-9]+\\$)?@"
++        var found: [String] = []
++        var rest = text[...]
++        while let range = rest.range(of: pattern, options: .regularExpression) {
++            found.append(String(rest[range]))
++            rest = rest[range.upperBound...]
++        }
++        return found.sorted()
++    }
++
++    @Test("Every text has a Dutch translation in the built app, with the same arguments") func dutch() throws {
++        let dutch = try bundle("nl")
++        for key in MealButtonText.allCases {
++            let translation = text(key, in: dutch)
++            #expect(translation != Self.missing, "No Dutch for \(key)")
++            #expect(!translation.trimmingCharacters(in: .whitespaces).isEmpty, "Empty Dutch for \(key)")
++            #expect(places(translation) == places(key.rawValue), "Other arguments in the Dutch of \(key)")
++            if !Self.sameInDutch.contains(key) { #expect(translation != key.rawValue, "English as Dutch for \(key)") }
++        }
++        #expect(text(.smallMeal, in: dutch) == "Kleine maaltijd")
++        #expect(text(.largeMeal, in: dutch) == "Grote maaltijd")
++    }
++
++    @Test("English shows the key") func english() throws {
++        let english = try bundle("en")
++        for key in MealButtonText.allCases { #expect(text(key, in: english) == key.rawValue) }
++    }
++
++    @Test("Arguments land in their places") func arguments() {
++        for key in MealButtonText.allCases {
++            let arguments = Array(["first", "second", "third", "fourth"].prefix(places(key.rawValue).count))
++            let shown: String
++            switch arguments.count {
++            case 0: shown = key()
++            case 1: shown = key(arguments[0])
++            case 2: shown = key(arguments[0], arguments[1])
++            default: shown = key(arguments[0], arguments[1], arguments[2], arguments[3])
++            }
++            #expect(!shown.contains("%"), "\(key)")
++            for argument in arguments { #expect(shown.contains(argument), "\(key)") }
++        }
++    }
++
++    @Test("The sources show no text that is not in the table") func sources() throws {
++        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
++            .deletingLastPathComponent().appendingPathComponent("Trio/Sources", isDirectory: true)
++        var files = [root.appendingPathComponent("Models/MealButtonSettings.swift")]
++        for folder in ["Modules/MealButtons", "Services/MealButtons"] {
++            files += try FileManager.default.contentsOfDirectory(
++                at: root.appendingPathComponent(folder),
++                includingPropertiesForKeys: nil
++            )
++        }
++        #expect(files.count >= 9)
++        let views = "Text|Label|Button|Link|Toggle|Picker|Section|ProgressView|Title|alert|accessibility[A-Z]\\w*"
++        let literal = "(?:(?:" + views + "|LocalizedStringKey|NSLocalizedString)\\(|localized:)\\s*\""
++        for file in files {
++            let source = try String(contentsOf: file, encoding: .utf8)
++            #expect(
++                source.range(of: literal, options: .regularExpression) == nil,
++                "Text outside the table in \(file.lastPathComponent)"
++            )
++        }
++        let link = try String(
++            contentsOf: root.appendingPathComponent("Modules/Settings/View/Subviews/TreatmentsSettingsView.swift"),
++            encoding: .utf8
++        )
++        #expect(link.contains("NavigationLink(MealButtonText.title()) { MealButtonSettingsView() }"))
++    }
 +}
