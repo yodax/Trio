@@ -32,10 +32,10 @@ index 644de74ea..2202dd550 100644
          container.register(AdjustmentManager.self) { r in BaseAdjustmentManager(resolver: r) }
 diff --git a/Trio/Sources/Localizations/Main/MealButtons.xcstrings b/Trio/Sources/Localizations/Main/MealButtons.xcstrings
 new file mode 100644
-index 000000000..3d62ec3a1
+index 000000000..6f64bb6c0
 --- /dev/null
 +++ b/Trio/Sources/Localizations/Main/MealButtons.xcstrings
-@@ -0,0 +1,1311 @@
+@@ -0,0 +1,1437 @@
 +{
 +  "sourceLanguage" : "en",
 +  "strings" : {
@@ -57,24 +57,6 @@ index 000000000..3d62ec3a1
 +        }
 +      }
 +    },
-+    "%1$@: bolus given, %2$@, target %3$@, %4$@" : {
-+      "comment" : "Nightscout note: button, amount, glucose target, duration",
-+      "extractionState" : "manual",
-+      "localizations" : {
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "%1$@: bolus given, %2$@, target %3$@, %4$@"
-+          }
-+        },
-+        "nl" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "%1$@: bolus gegeven, %2$@, streefwaarde %3$@, %4$@"
-+          }
-+        }
-+      }
-+    },
 +    "%1$@: bolus given, %2$@, target not set" : {
 +      "comment" : "Nightscout note: button, amount",
 +      "extractionState" : "manual",
@@ -89,6 +71,78 @@ index 000000000..3d62ec3a1
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "%1$@: bolus gegeven, %2$@, tijdelijk doel niet ingesteld"
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@, temporary target %3$@, %4$@" : {
++      "comment" : "Nightscout note: button, amount, glucose target, duration",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@, temporary target %3$@, %4$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@, tijdelijk doel %3$@, %4$@"
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@. Temporary target not set: another one was already running." : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@. Temporary target not set: another one was already running."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@. Tijdelijk doel niet ingesteld: er liep al een ander."
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@. Temporary target not set: it could not be read whether another one was running." : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@. Temporary target not set: it could not be read whether another one was running."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@. Tijdelijk doel niet ingesteld: het was niet te lezen of er al een liep."
++          }
++        }
++      }
++    },
++    "%1$@: bolus given, %2$@. Temporary target unknown: the app stopped while it was being set." : {
++      "comment" : "Nightscout note: button, amount",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus given, %2$@. Temporary target unknown: the app stopped while it was being set."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@: bolus gegeven, %2$@. Tijdelijk doel onbekend: de app stopte tijdens het instellen."
 +          }
 +        }
 +      }
@@ -233,6 +287,24 @@ index 000000000..3d62ec3a1
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "%@: geannuleerd, geen bolus gegeven. Het bevestigingsscherm verscheen niet."
++          }
++        }
++      }
++    },
++    "A manual temporary basal is running, so Trio does not dose by itself." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A manual temporary basal is running, so Trio does not dose by itself."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Er loopt een handmatige tijdelijke basaalstand, dus Trio doseert niet zelf."
 +          }
 +        }
 +      }
@@ -985,6 +1057,42 @@ index 000000000..3d62ec3a1
 +        }
 +      }
 +    },
++    "The bolus of %@ was given. Another temporary target is already running, so this one was not started. Do not press again." : {
++      "comment" : "Amount of insulin",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus of %@ was given. Another temporary target is already running, so this one was not started. Do not press again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus van %@ is gegeven. Er loopt al een ander tijdelijk doel, dus dit doel is niet gestart. Druk niet opnieuw."
++          }
++        }
++      }
++    },
++    "The bolus of %@ was given. It cannot be read whether another temporary target is running, so this one was not started. Do not press again." : {
++      "comment" : "Amount of insulin",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The bolus of %@ was given. It cannot be read whether another temporary target is running, so this one was not started. Do not press again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De bolus van %@ is gegeven. Het is niet te lezen of er al een tijdelijk doel loopt, dus dit doel is niet gestart. Druk niet opnieuw."
++          }
++        }
++      }
++    },
 +    "The bolus or the target changed since you confirmed. Press the button again." : {
 +      "comment" : "Reason for a refusal",
 +      "extractionState" : "manual",
@@ -1272,6 +1380,24 @@ index 000000000..3d62ec3a1
 +        }
 +      }
 +    },
++    "Trio is not in closed loop." : {
++      "comment" : "Reason for a refusal",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Trio is not in closed loop."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Trio staat niet in closed loop."
++          }
++        }
++      }
++    },
 +    "Waiting for Face ID or the passcode" : {
 +      "comment" : "Read aloud while the app waits",
 +      "extractionState" : "manual",
@@ -1511,10 +1637,10 @@ index 000000000..11059c006
 +}
 diff --git a/Trio/Sources/Models/MealButtonText.swift b/Trio/Sources/Models/MealButtonText.swift
 new file mode 100644
-index 000000000..fa7e3295f
+index 000000000..eeb7a4346
 --- /dev/null
 +++ b/Trio/Sources/Models/MealButtonText.swift
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,103 @@
 +import Foundation
 +
 +/// Every text the meal buttons show. The raw value is the English text and the key in `MealButtons.xcstrings`, a table of
@@ -1539,6 +1665,10 @@ index 000000000..fa7e3295f
 +    case bolusGiven = "Bolus given"
 +    case targetNotSet = "Bolus given, target not set"
 +    case targetNotSetDetail = "The bolus of %@ was given, but the temporary target could not be started. Do not press again."
++    case targetActiveDetail =
++        "The bolus of %@ was given. Another temporary target is already running, so this one was not started. Do not press again."
++    case targetUnknownDetail =
++        "The bolus of %@ was given. It cannot be read whether another temporary target is running, so this one was not started. Do not press again."
 +    case bolusFailed = "Bolus failed"
 +    case bolusFailedDetail = "The temporary target was not set. Check the pump history before trying again."
 +    case bolusUncertain = "Bolus uncertain"
@@ -1551,6 +1681,8 @@ index 000000000..fa7e3295f
 +    case aboveMaxBolus = "The bolus is above max bolus."
 +    case aboveMaxIOB = "The bolus would take IOB above max IOB."
 +    case limitsUnknown = "Max bolus or max IOB cannot be read."
++    case notClosedLoop = "Trio is not in closed loop."
++    case manualTempBasal = "A manual temporary basal is running, so Trio does not dose by itself."
 +    case recentPress = "A meal button gave, or may have given, a bolus in the last %@ minutes."
 +    case pressUnknown = "The last press of a meal button cannot be read."
 +    case pumpNotReady = "The pump is not ready: not connected, suspended, busy with a bolus, or empty."
@@ -1590,8 +1722,12 @@ index 000000000..fa7e3295f
 +    case save = "Save"
 +    case notSaved = "Not saved: Face ID or the passcode was not confirmed."
 +
-+    case noteGiven = "%1$@: bolus given, %2$@, target %3$@, %4$@"
++    case noteGiven = "%1$@: bolus given, %2$@, temporary target %3$@, %4$@"
 +    case noteTargetNotSet = "%1$@: bolus given, %2$@, target not set"
++    case noteTargetActive = "%1$@: bolus given, %2$@. Temporary target not set: another one was already running."
++    case noteTargetUnknown =
++        "%1$@: bolus given, %2$@. Temporary target not set: it could not be read whether another one was running."
++    case noteTargetInterrupted = "%1$@: bolus given, %2$@. Temporary target unknown: the app stopped while it was being set."
 +    case noteBlocked = "%1$@: blocked. %2$@"
 +    case noteCancelled = "%@: cancelled, no bolus given"
 +    case noteNotAuthenticated = "%@: cancelled, no bolus given. Face ID or the passcode was not confirmed."
@@ -1733,10 +1869,10 @@ index 56d05028f..e6d73bab9 100644
              .frame(maxWidth: .infinity)
 diff --git a/Trio/Sources/Modules/MealButtons/MealButtonRow.swift b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
 new file mode 100644
-index 000000000..2e4b88b38
+index 000000000..2cba41474
 --- /dev/null
 +++ b/Trio/Sources/Modules/MealButtons/MealButtonRow.swift
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,176 @@
 +import SwiftUI
 +
 +/// The two meal buttons on the home screen.
@@ -1881,13 +2017,13 @@ index 000000000..2e4b88b38
 +        case let .blocked(message):
 +            Label(MealButtonText.noBolusGiven(), systemImage: "hand.raised.fill").font(.headline)
 +            Text(message)
-+        case let .given(plan, isTargetSet):
++        case let .given(plan, isTargetSet, reason):
 +            if isTargetSet {
 +                Label(MealButtonText.bolusGiven(), systemImage: "checkmark.circle.fill").font(.headline)
 +                details(plan)
 +            } else {
 +                Label(MealButtonText.targetNotSet(), systemImage: "exclamationmark.triangle.fill").font(.headline)
-+                Text(MealButtonText.targetNotSetDetail(insulin(plan.bolus)))
++                Text(targetNotSet(reason)(insulin(plan.bolus)))
 +            }
 +        case let .failed(message):
 +            Label(MealButtonText.bolusFailed(), systemImage: "xmark.octagon.fill").font(.headline)
@@ -1896,6 +2032,14 @@ index 000000000..2e4b88b38
 +        case .uncertain:
 +            Label(MealButtonText.bolusUncertain(), systemImage: "exclamationmark.triangle.fill").font(.headline)
 +            Text(MealButtonText.bolusUncertainDetail())
++        }
++    }
++
++    private func targetNotSet(_ reason: String?) -> MealButtonText {
++        switch reason {
++        case MealButtonNote.targetActiveReason: return .targetActiveDetail
++        case MealButtonNote.targetUnknownReason: return .targetUnknownDetail
++        default: return .targetNotSetDetail
 +        }
 +    }
 +
@@ -2058,10 +2202,10 @@ index 192055370..57c35e830 100644
          }
 diff --git a/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift b/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift
 new file mode 100644
-index 000000000..473ac72b0
+index 000000000..6f479b9ef
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/LiveMealButtonAccess.swift
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,279 @@
 +import CoreData
 +import Foundation
 +import LoopKit
@@ -2078,10 +2222,18 @@ index 000000000..473ac72b0
 +    @Injected() private var adjustmentManager: AdjustmentManager!
 +    @Injected() private var unlockManager: UnlockManager!
 +
-+    private let makeContext: () -> NSManagedObjectContext
++    typealias TempTargetReader = (NSManagedObjectContext, Date) async throws -> Bool
 +
-+    init(resolver: Resolver, contextProvider: (() -> NSManagedObjectContext)? = nil) {
++    private let makeContext: () -> NSManagedObjectContext
++    private let readTempTarget: TempTargetReader
++
++    init(
++        resolver: Resolver,
++        contextProvider: (() -> NSManagedObjectContext)? = nil,
++        tempTargetReader: @escaping TempTargetReader = MealButtonStoreReader.isTempTargetActive(in:now:)
++    ) {
 +        makeContext = contextProvider ?? { CoreDataStack.shared.newTaskContext() }
++        readTempTarget = tempTargetReader
 +        injectServices(resolver)
 +    }
 +
@@ -2091,13 +2243,18 @@ index 000000000..473ac72b0
 +        var isTempTargetActive: Bool?
 +        do {
 +            glucose = try await MealButtonStoreReader.glucose(in: makeContext(), now: now)
-+            isTempTargetActive = try await MealButtonStoreReader.isTempTargetActive(in: makeContext(), now: now)
++            isTempTargetActive = try await readTempTarget(makeContext(), now)
 +        } catch {
 +            warning(.bolus, "Meal button: reading the stored data failed", error: error)
 +        }
 +
 +        let settings = settingsManager.settings
 +        let limits = doseLimits()
++        let pump = settings.mealButtons[button].bolus.flatMap(pump(for:))
++        // The time before the value, and the boluses last: whatever happens in between is then counted, never missed.
++        let calculated = storage.retrieve(OpenAPS.Monitor.iob, as: [IOBEntry].self)?.first
++        let iob = iobService.currentIOB
++        let bolusesAfterIOB = await boluses(after: calculated)
 +        return MealButtonSnapshot(
 +            settings: settings.mealButtons,
 +            units: settings.units,
@@ -2105,13 +2262,34 @@ index 000000000..473ac72b0
 +            readings: glucose?.sensor,
 +            manualReadings: glucose?.manual,
 +            normalTarget: Self.normalTarget(in: storage.retrieve(OpenAPS.Settings.bgTargets, as: BGTargets.self), at: now),
-+            iob: iobService.currentIOB,
++            iob: iob,
++            bolusesAfterIOB: bolusesAfterIOB,
 +            maxBolus: limits.maxBolus,
 +            maxIOB: limits.maxIOB,
++            isClosedLoop: settings.dosingMode == .closed,
++            isManualTempBasal: isManualTempBasal,
 +            lastLoop: apsManager.lastLoopDate,
-+            pump: settings.mealButtons[button].bolus.flatMap(pump(for:)),
++            pump: pump,
 +            isTempTargetActive: isTempTargetActive
 +        )
++    }
++
++    /// The sum of the boluses IOB was calculated without, or nil when that cannot be told.
++    private func boluses(after calculated: IOBEntry?) async -> Decimal? {
++        guard let calculated, let time = calculated.time else { return nil }
++        // The newest bolus in the calculation. One dated later than the calculation itself counted for nothing in it.
++        let newest = calculated.lastBolusTime.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) } ?? .distantPast
++        do {
++            return try await MealButtonStoreReader.boluses(in: makeContext(), after: min(newest, time))
++        } catch {
++            warning(.bolus, "Meal button: reading the recent boluses failed", error: error)
++            return nil
++        }
++    }
++
++    /// What the loop itself goes by, and the pump's own state in case that is newer.
++    private var isManualTempBasal: Bool {
++        apsManager.isManualTempBasal || apsManager.pumpManager?.status.basalDeliveryState?.isManualTempBasal == true
 +    }
 +
 +    /// The scheduled target in mg/dL. Nil without a stored schedule: the defaults other screens fall back to are not the
@@ -2163,7 +2341,8 @@ index 000000000..473ac72b0
 +        }
 +    }
 +
-+    /// Stored disabled and then activated through the manager, as for a temporary target from remote control.
++    /// Stored disabled and then activated through the manager, as for a temporary target from remote control. Activating ends
++    /// whatever runs, so one that started while the pump was answering is looked for first.
 +    func startTempTarget(_ target: Decimal, duration: Decimal) async throws {
 +        let tempTarget = TempTarget(
 +            name: TempTarget.custom,
@@ -2178,7 +2357,26 @@ index 000000000..473ac72b0
 +            halfBasalTarget: settingsManager.preferences.halfBasalExerciseTarget
 +        )
 +        let objectID = try await tempTargetsStorage.storeTempTarget(tempTarget: tempTarget)
++        do {
++            try await checkNoTempTarget()
++        } catch {
++            await tempTargetsStorage.deleteTempTargetPreset(objectID)
++            throw error
++        }
 +        try await adjustmentManager.activateTempTarget(.objectID(objectID), source: .app, waitForUpload: false)
++    }
++}
++
++private extension LiveMealButtonAccess {
++    func checkNoTempTarget() async throws {
++        let isActive: Bool
++        do {
++            isActive = try await readTempTarget(makeContext(), Date())
++        } catch {
++            warning(.treatments, "Meal button: reading the running temporary target failed", error: error)
++            throw MealButtonTargetError.unknown
++        }
++        if isActive { throw MealButtonTargetError.alreadyActive }
 +    }
 +}
 +
@@ -2221,11 +2419,14 @@ index 000000000..473ac72b0
 +}
 +
 +extension MealButtonBolusResult {
++    /// `APSManager.enactBolus` refuses without an error only before it calls the pump. With an error the pump was called, and
++    /// not every pump tells a lost answer from a refusal, so the bolus may have been delivered.
 +    init(_ result: BolusEnactmentResult) {
 +        switch result {
 +        case .enacted: self = .enacted
-+        case let .failed(message, _): self = .failed(message: message)
-+        case .uncertainDelivery: self = .uncertain
++        case let .failed(message, error: nil): self = .failed(message: message)
++        case .failed,
++             .uncertainDelivery: self = .uncertain
 +        }
 +    }
 +}
@@ -2256,6 +2457,22 @@ index 000000000..473ac72b0
 +        }
 +    }
 +
++    /// The units of every bolus after `date`, in the last day.
++    static func boluses(in context: NSManagedObjectContext, after date: Date) async throws -> Decimal {
++        try await context.perform {
++            let request: NSFetchRequest<PumpEventStored> = PumpEventStored.fetchRequest()
++            request.predicate = NSPredicate(
++                format: "type == %@ AND timestamp > %@",
++                PumpEventStored.EventType.bolus.rawValue,
++                max(date.addingTimeInterval(0.001), Date().addingTimeInterval(-24 * 3600)) as NSDate
++            )
++            return try context.fetch(request).reduce(0) { sum, event in
++                guard let amount = event.bolus?.amount?.decimalValue else { throw CocoaError(.coderValueNotFound) }
++                return sum + amount
++            }
++        }
++    }
++
 +    static func isTempTargetActive(in context: NSManagedObjectContext, now: Date) async throws -> Bool {
 +        try await context.perform {
 +            let request: NSFetchRequest<TempTargetStored> = TempTargetStored.fetchRequest()
@@ -2270,16 +2487,16 @@ index 000000000..473ac72b0
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonNote.swift b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
 new file mode 100644
-index 000000000..d879f6870
+index 000000000..cfb705ec9
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonNote.swift
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,118 @@
 +import Foundation
 +
 +/// The Nightscout note of one press: a readable text in the phone's language, and the same facts as fixed words and numbers
 +/// (glucose in mg/dL, rates per 5 minutes). It never carries a name or a text somebody typed.
-+struct MealButtonNote: Equatable, Sendable {
-+    enum Result: String, Sendable {
++struct MealButtonNote: Codable, Equatable, Sendable {
++    enum Result: String, Codable, Sendable {
 +        case given
 +        case blocked
 +        case cancelled
@@ -2295,7 +2512,7 @@ index 000000000..d879f6870
 +    var bolus: Decimal?
 +    var target: Decimal?
 +    var duration: Decimal?
-+    /// Whether the temporary target started; nil when no bolus was confirmed.
++    /// Whether the temporary target started; nil when no bolus was confirmed, or when it is not known.
 +    var isTargetSet: Bool?
 +    var measurements = MealButtonMeasurements()
 +    /// The refusal as it was shown.
@@ -2310,6 +2527,12 @@ index 000000000..d879f6870
 +    /// The confirm screen did not appear.
 +    static let notShownReason = "not_shown"
 +    static let targetFailedReason = "target_failed"
++    /// The bolus was given, then another temporary target turned out to be running; it was kept.
++    static let targetActiveReason = MealButtonBlock.tempTargetActive.rawValue
++    /// The bolus was given, then it could not be read whether a temporary target was running.
++    static let targetUnknownReason = MealButtonBlock.tempTargetUnknown.rawValue
++    /// The bolus was given, and the app stopped while the temporary target was being started.
++    static let targetInterruptedReason = "target_interrupted"
 +    /// The app stopped before the result of the bolus was known.
 +    static let interruptedReason = "interrupted"
 +
@@ -2319,8 +2542,14 @@ index 000000000..d879f6870
 +        let amount = bolus.map { MealButtonText.units($0.formatted(.insulin)) } ?? "?"
 +        switch result {
 +        case .given:
-+            guard isTargetSet == true, let target, let duration
-+            else { return MealButtonText.noteTargetNotSet(button, amount) }
++            guard isTargetSet == true, let target, let duration else {
++                switch reason {
++                case Self.targetActiveReason: return MealButtonText.noteTargetActive(button, amount)
++                case Self.targetUnknownReason: return MealButtonText.noteTargetUnknown(button, amount)
++                case Self.targetInterruptedReason: return MealButtonText.noteTargetInterrupted(button, amount)
++                default: return MealButtonText.noteTargetNotSet(button, amount)
++                }
++            }
 +            let time = MealButtonText.minutes(duration.formatted())
 +            return MealButtonText.noteGiven(button, amount, target.formatted(withUnits: units), time)
 +        case .blocked:
@@ -2647,10 +2876,10 @@ index 000000000..fd358fd8e
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
 new file mode 100644
-index 000000000..f85100c62
+index 000000000..48cbb1f2f
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonPressStore.swift
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,108 @@
 +import Foundation
 +
 +/// A press whose bolus was about to be sent. Stored before the command goes to the pump.
@@ -2665,6 +2894,37 @@ index 000000000..f85100c62
 +    let date: Date
 +    /// False until the result is known and reported. Still false at the next launch: the app stopped in between.
 +    var isResolved: Bool
++    /// What is known of the result so far: stored before it is reported, and before the temporary target is started, so that
++    /// the next launch reports the same. Nil while the pump has not answered.
++    var note: MealButtonNote?
++
++    private enum CodingKeys: String, CodingKey {
++        case id
++        case button
++        case bolus
++        case target
++        case duration
++        case date
++        case isResolved
++        case note
++    }
++}
++
++extension MealButtonPress {
++    init(from decoder: Decoder) throws {
++        let container = try decoder.container(keyedBy: CodingKeys.self)
++        try self.init(
++            id: container.decode(String.self, forKey: .id),
++            button: container.decode(MealButton.self, forKey: .button),
++            bolus: container.decode(Decimal.self, forKey: .bolus),
++            target: container.decode(Decimal.self, forKey: .target),
++            duration: container.decode(Decimal.self, forKey: .duration),
++            date: container.decode(Date.self, forKey: .date),
++            isResolved: container.decode(Bool.self, forKey: .isResolved),
++            // Absent in a press of an earlier version. One that cannot be read must not cost the press itself.
++            note: try? container.decode(MealButtonNote.self, forKey: .note)
++        )
++    }
 +}
 +
 +protocol MealButtonPressStore: AnyObject {
@@ -2730,10 +2990,10 @@ index 000000000..f85100c62
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonRules.swift b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
 new file mode 100644
-index 000000000..002c68ad7
+index 000000000..6b9896f3f
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonRules.swift
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,342 @@
 +import Foundation
 +
 +/// A glucose reading in mg/dL.
@@ -2748,7 +3008,7 @@ index 000000000..002c68ad7
 +    var roundedBolus: Decimal
 +    var isSuspended: Bool
 +    var isBolusing: Bool
-+    /// Nil when the pump reports none.
++    /// Nil when it is not known, which is a refusal.
 +    var reservoir: Decimal?
 +}
 +
@@ -2771,12 +3031,25 @@ index 000000000..002c68ad7
 +    var manualReadings: [MealButtonReading]?
 +    /// The profile's scheduled target at this moment, in mg/dL; never a temporary one.
 +    var normalTarget: Decimal?
++    /// IOB as the app last calculated it.
 +    var iob: Decimal?
++    /// Boluses that calculation did not include: the loop calculates first and gives its own bolus after it.
++    var bolusesAfterIOB: Decimal?
 +    var maxBolus: Decimal?
 +    var maxIOB: Decimal?
++    /// The dosing mode is closed loop. Any other mode leaves the rest of the meal uncovered.
++    var isClosedLoop: Bool
++    /// A temporary basal the user set on the pump: the loop doses nothing while it runs.
++    var isManualTempBasal: Bool
 +    var lastLoop: Date?
 +    var pump: MealButtonPump?
 +    var isTempTargetActive: Bool?
++
++    /// IOB with every bolus the app knows of.
++    var currentIOB: Decimal? {
++        guard let iob, let bolusesAfterIOB else { return nil }
++        return iob + bolusesAfterIOB
++    }
 +}
 +
 +struct MealButtonInputs: Equatable, Sendable {
@@ -2799,7 +3072,7 @@ index 000000000..002c68ad7
 +}
 +
 +/// The values a check was made on, for the note. Glucose in mg/dL.
-+struct MealButtonMeasurements: Equatable, Sendable {
++struct MealButtonMeasurements: Codable, Equatable, Sendable {
 +    var glucose: Decimal?
 +    var smoothed: Decimal?
 +    /// Change per 5 minutes; negative when falling.
@@ -2817,6 +3090,8 @@ index 000000000..002c68ad7
 +    case aboveMaxBolus = "max_bolus"
 +    case aboveMaxIOB = "max_iob"
 +    case limitsUnknown = "limits_unknown"
++    case notClosedLoop = "not_closed_loop"
++    case manualTempBasal = "manual_temp_basal"
 +    case recentPress = "recent_press"
 +    case pressUnknown = "press_unknown"
 +    case pumpNotReady = "pump_not_ready"
@@ -2891,6 +3166,9 @@ index 000000000..002c68ad7
 +              let maxBolus = snapshot.maxBolus, let maxIOB = snapshot.maxIOB
 +        else { return .blocked(.notSet) }
 +
++        guard snapshot.isClosedLoop else { return .blocked(.notClosedLoop) }
++        guard !snapshot.isManualTempBasal else { return .blocked(.manualTempBasal) }
++
 +        switch inputs.lastPress {
 +        case .never: break
 +        case .unavailable: return .blocked(.pressUnknown)
@@ -2901,7 +3179,7 @@ index 000000000..002c68ad7
 +
 +        guard let pump = snapshot.pump, !pump.isSuspended, !pump.isBolusing else { return .blocked(.pumpNotReady) }
 +        guard pump.roundedBolus > 0 else { return .blocked(.belowPumpStep) }
-+        if let reservoir = pump.reservoir, reservoir < pump.roundedBolus { return .blocked(.pumpNotReady) }
++        guard let reservoir = pump.reservoir, reservoir >= pump.roundedBolus else { return .blocked(.pumpNotReady) }
 +
 +        guard let isTempTargetActive = snapshot.isTempTargetActive else { return .blocked(.tempTargetUnknown) }
 +        guard !isTempTargetActive else { return .blocked(.tempTargetActive) }
@@ -2918,7 +3196,7 @@ index 000000000..002c68ad7
 +                bolusAmount: amount,
 +                maxBolus: maxBolus,
 +                maxIOB: maxIOB,
-+                currentIOB: snapshot.iob
++                currentIOB: snapshot.currentIOB
 +            ) {
 +            case .allowed: break
 +            case .rejected(.exceedsMaxBolus): return .blocked(.aboveMaxBolus)
@@ -2972,7 +3250,7 @@ index 000000000..002c68ad7
 +    }
 +
 +    static func measurements(_ inputs: MealButtonInputs) -> MealButtonMeasurements {
-+        var result = MealButtonMeasurements(iob: inputs.snapshot.iob)
++        var result = MealButtonMeasurements(iob: inputs.snapshot.currentIOB)
 +        guard let readings = inputs.snapshot.readings, let newest = latest(readings) else { return result }
 +        result.glucose = newest.raw
 +        if inputs.snapshot.isSmoothingOn { result.smoothed = usable(newest.smoothed) }
@@ -3027,6 +3305,8 @@ index 000000000..002c68ad7
 +        case .aboveMaxBolus: return MealButtonText.aboveMaxBolus()
 +        case .aboveMaxIOB: return MealButtonText.aboveMaxIOB()
 +        case .limitsUnknown: return MealButtonText.limitsUnknown()
++        case .notClosedLoop: return MealButtonText.notClosedLoop()
++        case .manualTempBasal: return MealButtonText.manualTempBasal()
 +        case .recentPress: return MealButtonText.recentPress(minutes(limits.cooldown))
 +        case .pressUnknown: return MealButtonText.pressUnknown()
 +        case .pumpNotReady: return MealButtonText.pumpNotReady()
@@ -3058,19 +3338,27 @@ index 000000000..002c68ad7
 +}
 diff --git a/Trio/Sources/Services/MealButtons/MealButtonService.swift b/Trio/Sources/Services/MealButtons/MealButtonService.swift
 new file mode 100644
-index 000000000..28e3b92d0
+index 000000000..31c51d289
 --- /dev/null
 +++ b/Trio/Sources/Services/MealButtons/MealButtonService.swift
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,421 @@
 +import Foundation
 +import Swinject
 +
 +enum MealButtonBolusResult: Equatable, Sendable {
 +    case enacted
-+    /// Nothing was delivered.
++    /// The bolus was refused before anything was sent to the pump.
 +    case failed(message: String)
-+    /// The bolus may have been delivered.
++    /// The bolus may have been delivered. Every error of the pump counts as this one.
 +    case uncertain
++}
++
++/// Why the temporary target was not started.
++enum MealButtonTargetError: Error, Equatable {
++    /// Another one is running. It is kept.
++    case alreadyActive
++    /// It cannot be read whether one is running.
++    case unknown
 +}
 +
 +/// What a press needs from the app.
@@ -3085,7 +3373,8 @@ index 000000000..28e3b92d0
 +    func unlock() async throws -> Bool
 +    /// Sends one bolus, once.
 +    func enactBolus(_ configuredBolus: Decimal) async -> MealButtonBolusResult
-+    /// `target` in mg/dL, `duration` in minutes.
++    /// `target` in mg/dL, `duration` in minutes. Throws a `MealButtonTargetError`, and changes nothing, unless it is certain
++    /// that no other temporary target is running.
 +    func startTempTarget(_ target: Decimal, duration: Decimal) async throws
 +}
 +
@@ -3096,7 +3385,8 @@ index 000000000..28e3b92d0
 +
 +    enum Outcome: Equatable {
 +        case blocked(message: String)
-+        case given(MealButtonPlan, isTargetSet: Bool)
++        /// `reason` is the one in the note, when the target was not set.
++        case given(MealButtonPlan, isTargetSet: Bool, reason: String? = nil)
 +        case failed(message: String)
 +        case uncertain
 +    }
@@ -3344,30 +3634,52 @@ index 000000000..28e3b92d0
 +        let outcome: Outcome
 +        switch result {
 +        case let .failed(message):
-+            store.clear()
 +            note.result = .failed
 +            outcome = .failed(message: message)
 +        case .uncertain:
 +            note.result = .uncertain
 +            outcome = .uncertain
 +        case .enacted:
-+            var isTargetSet = false
-+            do {
-+                try await access.startTempTarget(plan.target, duration: plan.duration)
-+                isTargetSet = true
-+            } catch {
-+                warning(.treatments, "Meal button: bolus given, starting the temporary target failed", error: error)
-+                note.reason = MealButtonNote.targetFailedReason
-+            }
-+            note.isTargetSet = isTargetSet
-+            outcome = .given(plan, isTargetSet: isTargetSet)
++            // Stored first: when the app stops while the target is started, the next launch still reports the bolus as given.
++            note.reason = MealButtonNote.targetInterruptedReason
++            press.note = note
++            _ = store.save(press)
++            note.reason = await startTarget(plan)
++            note.isTargetSet = note.reason == nil
++            outcome = .given(plan, isTargetSet: note.reason == nil, reason: note.reason)
 +        }
++        press.note = note
++        _ = store.save(press)
++        report(note, of: press)
++        finish(plan.button, outcome)
++    }
++
++    /// Starts the temporary target, once. Returns the reason for the note when it did not start.
++    private func startTarget(_ plan: MealButtonPlan) async -> String? {
++        do {
++            try await access.startTempTarget(plan.target, duration: plan.duration)
++            return nil
++        } catch {
++            warning(.treatments, "Meal button: bolus given, the temporary target was not started", error: error)
++            switch error as? MealButtonTargetError {
++            case .alreadyActive: return MealButtonNote.targetActiveReason
++            case .unknown: return MealButtonNote.targetUnknownReason
++            case nil: return MealButtonNote.targetFailedReason
++            }
++        }
++    }
++
++    /// Posts the note, then closes the press. It keeps counting for the time between presses, unless nothing was sent to the
++    /// pump.
++    private func report(_ note: MealButtonNote, of press: MealButtonPress) {
 +        notes.post(note)
-+        if outcome.keepsPress {
++        if note.result == .failed {
++            store.clear()
++        } else {
++            var press = press
 +            press.isResolved = true
 +            _ = store.save(press)
 +        }
-+        finish(plan.button, outcome)
 +    }
 +
 +    /// Reads the app's data first and the stored press last, so that the decision is made on both at once.
@@ -3423,12 +3735,12 @@ index 000000000..28e3b92d0
 +        presentSheet()
 +    }
 +
-+    /// The app stopped between storing a press and its result: the bolus may have been given. The press keeps counting for
-+    /// the time between presses; this only reports it, once.
++    /// The app stopped between storing a press and reporting its result. What was known is reported now, with the same id;
++    /// without an answer of the pump the bolus may have been given. No bolus and no target is sent.
 +    private func reportInterruptedPress() {
-+        guard var press = store.load(), !press.isResolved else { return }
-+        warning(.bolus, "Meal button: the app stopped before the result of the last press was known")
-+        notes.post(MealButtonNote(
++        guard let press = store.load(), !press.isResolved else { return }
++        warning(.bolus, "Meal button: the app stopped before the result of the last press was reported")
++        let note = press.note ?? MealButtonNote(
 +            pressId: press.id,
 +            button: press.button,
 +            result: .uncertain,
@@ -3437,21 +3749,8 @@ index 000000000..28e3b92d0
 +            target: press.target,
 +            duration: press.duration,
 +            createdAt: press.date
-+        ))
-+        press.isResolved = true
-+        _ = store.save(press)
-+    }
-+}
-+
-+private extension MealButtonService.Outcome {
-+    /// Whether the press counts for the time between presses: always, unless nothing was delivered for certain.
-+    var keepsPress: Bool {
-+        switch self {
-+        case .given,
-+             .uncertain: return true
-+        case .blocked,
-+             .failed: return false
-+        }
++        )
++        report(note, of: press)
 +    }
 +}
 +
@@ -3464,9 +3763,392 @@ index 000000000..28e3b92d0
 +        Task { @MainActor [weak self] in self?.refresh() }
 +    }
 +}
+diff --git a/TrioTests/MealButtonTests/MealButtonLiveTests.swift b/TrioTests/MealButtonTests/MealButtonLiveTests.swift
+new file mode 100644
+index 000000000..7514280bc
+--- /dev/null
++++ b/TrioTests/MealButtonTests/MealButtonLiveTests.swift
+@@ -0,0 +1,377 @@
++import Combine
++import CoreData
++import Foundation
++import LoopKit
++import LoopKitUI
++import MockKit
++import MockKitUI
++import Swinject
++import Testing
++@testable import Trio
++
++private typealias Fixture = MealButtonFixture
++
++private final class StubSettings: SettingsManager {
++    var settings = TrioSettings()
++    var preferences = Preferences()
++    /// As the real one: a default when nothing is stored.
++    var pumpSettings = PumpSettings(insulinActionCurve: 10, maxBolus: 10, maxBasal: 2)
++    func updateInsulinCurve(_: InsulinType?) {}
++}
++
++private final class StubFiles: FileStorage {
++    var files: [String: Any] = [:]
++    func save<Value: JSON>(_ value: Value, as name: String) { files[name] = value }
++    func saveAsync<Value: JSON>(_ value: Value, as name: String) async { files[name] = value }
++    func retrieve<Value: JSON>(_ name: String, as _: Value.Type) -> Value? { files[name] as? Value }
++    func retrieveAsync<Value: JSON>(_ name: String, as _: Value.Type) async -> Value? { files[name] as? Value }
++    func retrieveRaw(_: String) -> RawJSON? { nil }
++    func retrieveRawAsync(_: String) async -> RawJSON? { nil }
++    func append<Value: JSON>(_: Value, to _: String) {}
++    func append<Value: JSON>(_: [Value], to _: String) {}
++    func append<Value: JSON, T: Equatable>(_: Value, to _: String, uniqBy _: KeyPath<Value, T>) {}
++    func append<Value: JSON, T: Equatable>(_: [Value], to _: String, uniqBy _: KeyPath<Value, T>) {}
++    func remove(_ name: String) { files[name] = nil }
++    func rename(_: String, to _: String) {}
++    func transaction(_ exec: (FileStorage) -> Void) { exec(self) }
++    func urlFor(file _: String) -> URL? { nil }
++    func parseOnFileSettingsToMgdL() -> Bool { false }
++}
++
++private final class StubIOB: IOBService {
++    var currentIOB: Decimal?
++    var iobPublisher: AnyPublisher<Decimal?, Never> { Just(currentIOB).eraseToAnyPublisher() }
++    let iobProjection: [IOBEntry] = []
++    func updateIOB() {}
++}
++
++private final class StubAPS: APSManager {
++    var pumpManager: PumpManagerUI?
++    var lastLoopDate = Date()
++    var isManualTempBasal = false
++    private(set) var boluses: [(amount: Double, isSMB: Bool)] = []
++
++    func enactBolus(amount: Double, isSMB: Bool, completion: ((BolusEnactmentResult) -> Void)?) async {
++        boluses.append((amount, isSMB))
++        completion?(.enacted(message: ""))
++    }
++
++    func heartbeat(date _: Date) {}
++    func markNextLoopUserInitiated() {}
++    let bluetoothManager: BluetoothStateManager? = nil
++    let pumpDisplayState = CurrentValueSubject<PumpDisplayState?, Never>(nil)
++    let pumpName = CurrentValueSubject<String, Never>("")
++    let isLooping = CurrentValueSubject<Bool, Never>(false)
++    let lastLoopDateSubject = PassthroughSubject<Date, Never>()
++    let bolusProgress = CurrentValueSubject<Decimal?, Never>(nil)
++    let pumpExpiresAtDate = CurrentValueSubject<Date?, Never>(nil)
++    let pumpActivatedAtDate = CurrentValueSubject<Date?, Never>(nil)
++    let isSuspended = false
++    func determineBasalSync() async throws {}
++    func simulateDetermineBasal(
++        simulatedCarbsAmount _: Decimal,
++        simulatedBolusAmount _: Decimal,
++        simulatedCarbsDate _: Date?
++    ) async -> Determination? { nil }
++    func roundBolus(amount: Decimal) -> Decimal { amount }
++    let lastError = CurrentValueSubject<Error?, Never>(nil)
++    func cancelBolus(_: ((Bool, String) -> Void)?) async {}
++    let iobFileDidUpdate = PassthroughSubject<Void, Never>()
++}
++
++/// What `LiveMealButtonAccess` reads and sends, with the app's services replaced one by one.
++@Suite("Meal buttons: live connection", .serialized) struct MealButtonLiveTests {
++    let context: NSManagedObjectContext
++    let container = Container()
++    fileprivate let settings = StubSettings()
++    fileprivate let files = StubFiles()
++    private let iob = StubIOB()
++    fileprivate let aps = StubAPS()
++    let pump = MockPumpManager()
++    let access: LiveMealButtonAccess
++    let now = Date()
++
++    /// Everything in order for a press of either button.
++    init() async throws {
++        let stack = try await CoreDataStack.createForTests()
++        let context = stack.newTaskContext()
++        self.context = context
++        let app = await TrioApp
++            .makeResolver(adding: [TestAssembly(testContext: context), SilentAlerts(alerts: SpyAlertManager())])
++        container.register(SettingsManager.self) { [settings] _ in settings }
++        container.register(FileStorage.self) { [files] _ in files }
++        container.register(IOBService.self) { [iob] _ in iob }
++        container.register(APSManager.self) { [aps] _ in aps }
++        container.register(TempTargetsStorage.self) { _ in app.resolve(TempTargetsStorage.self)! }
++        container.register(AdjustmentManager.self) { _ in app.resolve(AdjustmentManager.self)! }
++        container.register(UnlockManager.self) { _ in app.resolve(UnlockManager.self)! }
++        access = LiveMealButtonAccess(resolver: container, contextProvider: { context })
++
++        settings.settings.mealButtons = Fixture.settings
++        settings.settings.dosingMode = .closed
++        settings.settings.smoothGlucose = true
++        settings.preferences.maxIOB = 6
++        aps.pumpManager = pump
++        iob.currentIOB = 1
++        files.files[OpenAPS.Settings.settings] = PumpSettings(insulinActionCurve: 10, maxBolus: 5, maxBasal: 3)
++        files.files[OpenAPS.Settings.bgTargets] = BGTargets(units: .mgdL, userPreferredUnits: .mgdL, targets: [
++            BGTargetEntry(low: 110, high: 110, start: "00:00:00", offset: 0)
++        ])
++        calculatedIOB(secondsAgo: 60, lastBolusSecondsAgo: 3600)
++        try await context.perform { [now] in
++            for minutes in [1.0, 6] {
++                let row = GlucoseStored(context: context)
++                row.id = UUID()
++                row.date = now.addingTimeInterval(-minutes * 60)
++                row.glucose = 150
++                row.smoothedGlucose = 150
++            }
++            try context.save()
++        }
++    }
++
++    private func calculatedIOB(secondsAgo: Double, lastBolusSecondsAgo: Double?) {
++        files.files[OpenAPS.Monitor.iob] = [IOBEntry(
++            iob: 1,
++            activity: 0,
++            basaliob: 0,
++            bolusiob: 1,
++            netbasalinsulin: 0,
++            bolusinsulin: 1,
++            iobWithZeroTemp: nil,
++            lastBolusTime: lastBolusSecondsAgo.map { UInt64(now.addingTimeInterval(-$0).timeIntervalSince1970 * 1000) },
++            lastTemp: nil,
++            time: now.addingTimeInterval(-secondsAgo)
++        )]
++    }
++
++    private func addBolus(_ amount: String, secondsAgo: Double) async throws {
++        let amount = Fixture.decimal(amount)
++        try await context.perform { [context, now] in
++            let event = PumpEventStored(context: context)
++            event.id = UUID().uuidString
++            event.timestamp = now.addingTimeInterval(-secondsAgo)
++            event.type = PumpEventStored.EventType.bolus.rawValue
++            let bolus = BolusStored(context: context)
++            bolus.amount = amount as NSDecimalNumber
++            bolus.isSMB = true
++            bolus.pumpEvent = event
++            try context.save()
++        }
++    }
++
++    private func decide(_ access: LiveMealButtonAccess? = nil) async -> MealButtonDecision {
++        let snapshot = await (access ?? self.access).snapshot(for: .small)
++        return MealButtonRules.evaluate(.small, MealButtonInputs(snapshot: snapshot, lastPress: .never, now: Date()))
++    }
++
++    @Test("Everything in order is allowed, so that each test below shows its own cause") func allowed() async {
++        let decision = await decide()
++        #expect(decision.isAllowed, "\(decision)")
++    }
++
++    @Test("Only closed loop allows a press; every other mode blocks", arguments: DosingMode.allCases) func closedLoop(
++        mode: DosingMode
++    ) async {
++        settings.settings.dosingMode = mode
++        let decision = await decide()
++        #expect(mode == .closed ? decision.isAllowed : decision == .blocked(.notClosedLoop), "\(decision)")
++    }
++
++    @Test("A manual temporary basal blocks, known to the loop or only to the pump") func manualTempBasal() async {
++        aps.isManualTempBasal = true
++        #expect(await decide() == .blocked(.manualTempBasal))
++        aps.isManualTempBasal = false
++        pump.runTemporaryBasalProgram(decisionId: nil, unitsPerHour: 1, for: 1800, automatic: true) { _ in }
++        #expect(await decide().isAllowed, "The loop's own temporary basal does not count")
++        pump.runTemporaryBasalProgram(decisionId: nil, unitsPerHour: 1, for: 1800, automatic: false) { _ in }
++        #expect(await decide() == .blocked(.manualTempBasal))
++    }
++
++    @Test("An error while reading the temporary target is unknown, not none") func tempTargetError() async {
++        let blind = LiveMealButtonAccess(
++            resolver: container,
++            contextProvider: { [context] in context },
++            tempTargetReader: { _, _ in throw CocoaError(.fileReadUnknown) }
++        )
++        #expect(await decide(blind) == .blocked(.tempTargetUnknown))
++    }
++
++    @Test("The bolus is sent as the user's own, once, with the configured amount") func notAutomatic() async {
++        #expect(await access.enactBolus(Fixture.decimal("0.4")) == .enacted)
++        #expect(aps.boluses.map(\.isSMB) == [false])
++        #expect(aps.boluses.map(\.amount) == [0.4])
++    }
++
++    @Test("Max bolus comes from what is stored; nothing stored is unknown, not the default") func maxBolus() async {
++        #expect(access.doseLimits().maxBolus == 5)
++        files.remove(OpenAPS.Settings.settings)
++        #expect(access.doseLimits().maxBolus == nil)
++        #expect(await decide() == .blocked(.limitsUnknown))
++    }
++
++    @Test("Smoothing on or off is passed on") func smoothing() async throws {
++        #expect(await access.snapshot(for: .small).isSmoothingOn)
++        // Raw is fine, smoothed is below the target.
++        try await context.perform { [context] in
++            for row in try context.fetch(GlucoseStored.fetchRequest() as NSFetchRequest<GlucoseStored>) {
++                row.smoothedGlucose = 100
++            }
++            try context.save()
++        }
++        #expect(await decide() == .blocked(.low))
++        settings.settings.smoothGlucose = false
++        #expect(await decide().isAllowed)
++    }
++
++    @Test("The time of the last loop is the loop's own") func lastLoop() async {
++        aps.lastLoopDate = now.addingTimeInterval(-16 * 60)
++        #expect(await decide() == .blocked(.loopOld))
++    }
++
++    @Test("Unknown IOB blocks, and so does an unknown time of its calculation") func unknownIOB() async {
++        iob.currentIOB = nil
++        #expect(await decide() == .blocked(.iobUnknown))
++        iob.currentIOB = 1
++        files.remove(OpenAPS.Monitor.iob)
++        #expect(await decide() == .blocked(.iobUnknown))
++    }
++
++    @Test("The loop's bolus after the calculation of IOB counts until the next one has it") func bolusAfterIOB() async throws {
++        iob.currentIOB = Fixture.decimal("5.4")
++        try await addBolus("0.5", secondsAgo: 3600)
++        #expect(await decide().isAllowed, "Already in IOB")
++        // Given 10 s after the calculation, as the loop does.
++        try await addBolus("0.3", secondsAgo: 50)
++        #expect(await access.snapshot(for: .small).bolusesAfterIOB == Fixture.decimal("0.3"))
++        #expect(await decide() == .blocked(.aboveMaxIOB))
++        iob.currentIOB = 2
++        #expect(await decide().isAllowed, "Far from max IOB a recent bolus does not block")
++        iob.currentIOB = Fixture.decimal("5.4")
++        calculatedIOB(secondsAgo: 5, lastBolusSecondsAgo: 50)
++        #expect(await access.snapshot(for: .small).bolusesAfterIOB == 0)
++        #expect(await decide().isAllowed)
++    }
++
++    @Test("A bolus the calculation came too early for counts, however it was dated") func bolusAroundIOB() async throws {
++        try await addBolus("0.3", secondsAgo: 70)
++        #expect(await access.snapshot(for: .small).bolusesAfterIOB == Fixture.decimal("0.3"), "Dated before, stored after")
++        // In the history, but dated after the moment IOB was calculated for.
++        calculatedIOB(secondsAgo: 80, lastBolusSecondsAgo: 70)
++        #expect(await access.snapshot(for: .small).bolusesAfterIOB == Fixture.decimal("0.3"))
++        calculatedIOB(secondsAgo: 60, lastBolusSecondsAgo: nil)
++        #expect(await access.snapshot(for: .small).bolusesAfterIOB == Fixture.decimal("0.3"), "No bolus in the calculation")
++    }
++
++    @Test("A suspended pump, and one that is giving a bolus, is seen") func pumpState() async {
++        pump.state.suspendState = .suspended(now)
++        #expect(await access.snapshot(for: .small).pump?.isSuspended == true)
++        #expect(await decide() == .blocked(.pumpNotReady))
++        pump.state.suspendState = .resumed(now)
++        #expect(await decide().isAllowed)
++        pump.enactBolus(decisionId: nil, units: 3, activationType: .automatic) { _ in }
++        #expect(await access.snapshot(for: .small).pump?.isBolusing == true)
++        #expect(await decide() == .blocked(.pumpNotReady))
++    }
++
++    @Test("The reservoir is the pump's") func reservoir() async {
++        pump.state.reservoirUnitsRemaining = 0.2
++        #expect(await access.snapshot(for: .small).pump?.reservoir == Fixture.decimal("0.2"))
++        #expect(await decide() == .blocked(.pumpNotReady))
++    }
++
++    @Test("The normal target is the scheduled one; nothing stored is unknown") func normalTarget() async {
++        #expect(await access.snapshot(for: .small).normalTarget == 110)
++        files.remove(OpenAPS.Settings.bgTargets)
++        #expect(await decide() == .blocked(.targetUnknown))
++    }
++}
++
++private final class StubDevices: DeviceDataManager {
++    var pumpManager: PumpManagerUI?
++    let bluetoothManager: BluetoothStateManager
++    init(bluetooth: BluetoothStateManager) { bluetoothManager = bluetooth }
++
++    var loopInProgress = false
++    let pumpDisplayState = CurrentValueSubject<PumpDisplayState?, Never>(nil)
++    let recommendsLoop = PassthroughSubject<Void, Never>()
++    let bolusTrigger = CurrentValueSubject<BolusStatus, Never>(.noBolus)
++    let manualTempBasal = PassthroughSubject<Bool, Never>()
++    let suspended = PassthroughSubject<Bool, Never>()
++    let errorSubject = PassthroughSubject<Error, Never>()
++    let pumpName = CurrentValueSubject<String, Never>("")
++    let pumpExpiresAtDate = CurrentValueSubject<Date?, Never>(nil)
++    let pumpActivatedAtDate = CurrentValueSubject<Date?, Never>(nil)
++    func heartbeat(date _: Date) {}
++    func updatePumpBLEHeartbeat(lastCGMReadingDate _: Date?, expectedCGMReadingInterval _: TimeInterval?) {}
++    func updateCGMHeartbeatCapability(providesBLEHeartbeat _: Bool) {}
++    func createBolusProgressReporter() -> DoseProgressReporter? { nil }
++    var alertHistoryStorage: AlertHistoryStorage!
++}
++
++private final class StubDevicesAssembly: Assembly {
++    let devices: (Resolver) -> DeviceDataManager
++    init(_ devices: @escaping (Resolver) -> DeviceDataManager) { self.devices = devices }
++    func assemble(container: Container) {
++        container.register(DeviceDataManager.self) { [devices] r in devices(r) }.inObjectScope(.container)
++    }
++}
++
++/// The app's own `enactBolus` with a simulated pump: which answers prove that nothing was sent.
++@Suite("Meal buttons: answers of the app's own bolus", .serialized) struct MealButtonEnactTests {
++    let access: LiveMealButtonAccess
++    let aps: APSManager
++    let pump = MockPumpManager()
++
++    init() async throws {
++        let stack = try await CoreDataStack.createForTests()
++        let context = stack.newTaskContext()
++        let resolver = await TrioApp.makeResolver(adding: [
++            TestAssembly(testContext: context),
++            SilentAlerts(alerts: SpyAlertManager()),
++            StubDevicesAssembly { StubDevices(bluetooth: $0.resolve(BluetoothStateManager.self)!) }
++        ])
++        var aps = try #require(resolver.resolve(APSManager.self))
++        aps.pumpManager = pump
++        self.aps = aps
++        access = LiveMealButtonAccess(resolver: resolver, contextProvider: { context })
++    }
++
++    /// What the app answered, and whether the pump got a command.
++    private func enact(_ amount: String) async -> (isFailed: Bool, isUncertain: Bool, hasBolus: Bool) {
++        let before = pump.state.unfinalizedBolus
++        let result = await access.enactBolus(MealButtonFixture.decimal(amount))
++        var isFailed = false
++        if case .failed = result { isFailed = true }
++        return (isFailed, result == .uncertain, pump.state.unfinalizedBolus != before)
++    }
++
++    @Test("Refused before the pump is called: a definite failure") func beforePump() async {
++        for amount in ["0", "-1", "0.001"] {
++            let answer = await enact(amount)
++            #expect(answer.isFailed && !answer.hasBolus, "\(amount)")
++        }
++        pump.state.suspendState = .suspended(Date())
++        let suspended = await enact("0.4")
++        #expect(suspended.isFailed && !suspended.hasBolus)
++        pump.state.suspendState = .resumed(Date())
++        pump.enactBolus(decisionId: nil, units: 3, activationType: .automatic) { _ in }
++        let bolusing = await enact("0.4")
++        #expect(bolusing.isFailed && !bolusing.hasBolus)
++        var aps = self.aps
++        aps.pumpManager = nil
++        let without = await enact("0.4")
++        #expect(without.isFailed && !without.hasBolus)
++    }
++
++    @Test("Any error of the pump itself is uncertain, also one that looks like a refusal") func fromPump() async {
++        pump.state.bolusEnactmentShouldError = true
++        #expect(await enact("0.4").isUncertain)
++        pump.state.bolusEnactmentShouldError = false
++        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = true
++        #expect(await enact("0.4").isUncertain)
++        pump.state.deliveryCommandsShouldTriggerUncertainDelivery = false
++        pump.state.inSignalLoss = true
++        #expect(await enact("0.4").isUncertain)
++    }
++}
 diff --git a/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift b/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift
 new file mode 100644
-index 000000000..7b16b8f04
+index 000000000..bc06e535f
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonNoteQueueTests.swift
 @@ -0,0 +1,389 @@
@@ -3813,7 +4495,7 @@ index 000000000..7b16b8f04
 +        await settle(queue)
 +        nightscout.answer(.offline)
 +        let (service, access) = await press(queue)
-+        guard case .finished(.small, .given(_, isTargetSet: true)) = service.phase else {
++        guard case .finished(.small, .given(_, isTargetSet: true, _)) = service.phase else {
 +            Issue.record("Expected given, got \(service.phase)")
 +            return
 +        }
@@ -3861,10 +4543,10 @@ index 000000000..7b16b8f04
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonRulesTests.swift b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
 new file mode 100644
-index 000000000..c62a8167f
+index 000000000..9b00a82cb
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonRulesTests.swift
-@@ -0,0 +1,434 @@
+@@ -0,0 +1,578 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3971,8 +4653,28 @@ index 000000000..c62a8167f
 +        #expect(evaluate { $0.pump?.reservoir = 0 } == .blocked(.pumpNotReady))
 +        let justEnough = evaluate { $0.pump?.reservoir = Fixture.decimal("0.4") }
 +        #expect(justEnough.isAllowed)
-+        let unknown = evaluate { $0.pump?.reservoir = nil }
-+        #expect(unknown.isAllowed)
++        #expect(evaluate { $0.pump?.reservoir = nil } == .blocked(.pumpNotReady), "Unknown is not enough")
++    }
++
++    // MARK: The loop doses by itself
++
++    @Test("Not in closed loop, or during a manual temporary basal, blocks") func closedLoop() {
++        #expect(evaluate { $0.isClosedLoop = false } == .blocked(.notClosedLoop))
++        #expect(evaluate { $0.isManualTempBasal = true } == .blocked(.manualTempBasal))
++        #expect(evaluate(.large) { $0.isClosedLoop = false } == .blocked(.notClosedLoop))
++    }
++
++    // MARK: Boluses that IOB does not include yet
++
++    @Test("A bolus given after IOB was calculated counts against max IOB, and only there") func bolusesAfterIOB() {
++        // 1 + 4.6 + 0.4 is exactly max IOB.
++        #expect(evaluate { $0.bolusesAfterIOB = Fixture.decimal("4.6") }.isAllowed, "A recent bolus does not block by itself")
++        #expect(evaluate { $0.bolusesAfterIOB = Fixture.decimal("4.61") } == .blocked(.aboveMaxIOB))
++        #expect(evaluate { $0.bolusesAfterIOB = nil } == .blocked(.iobUnknown))
++        var snapshot = Fixture.snapshot()
++        snapshot.bolusesAfterIOB = Fixture.decimal("0.3")
++        let inputs = MealButtonInputs(snapshot: snapshot, lastPress: .never, now: Fixture.now)
++        #expect(MealButtonRules.measurements(inputs).iob == Fixture.decimal("1.3"), "The note has the value the check used")
 +    }
 +
 +    // MARK: Time between presses
@@ -4299,14 +5001,139 @@ index 000000000..c62a8167f
 +        #expect(MealButtonLimits().fallingRate.asMmolL == MealButtonFixture.decimal("0.5"))
 +    }
 +}
++
++/// The same random numbers in every run.
++struct MealButtonTestRandom: RandomNumberGenerator {
++    private var state: UInt64
++    init(_ seed: UInt64) { state = seed &* 0x9E37_79B9_7F4A_7C15 }
++
++    mutating func next() -> UInt64 {
++        state ^= state << 13
++        state ^= state >> 7
++        state ^= state << 17
++        return state
++    }
++}
++
++/// Written from the list of checks, not from the rules, so that both have to make the same mistake.
++@Suite("Meal buttons: rules against the list of checks") struct MealButtonOracleTests {
++    private struct Case {
++        var snapshot = Fixture.snapshot()
++        var lastPress = MealButtonLastPress.never
++        /// Every line of the list holds.
++        var isFine = true
++        var text = ""
++    }
++
++    private func make(_ random: inout MealButtonTestRandom) -> Case {
++        func number(_ range: ClosedRange<Double>) -> Double { Double.random(in: range, using: &random) }
++        func rarely() -> Bool { Int.random(in: 0 ..< 25, using: &random) == 0 }
++        func minutes(_ value: Double) -> Date { Fixture.now.addingTimeInterval(-value * 60) }
++
++        var result = Case()
++        let newest = Int(number(60 ... 340))
++        let before = newest + Int(number(-12 ... 22))
++        let smoothedNewest = newest + Int(number(-6 ... 6))
++        let smoothedBefore = before + Int(number(-6 ... 6))
++        let isSmoothing = Bool.random(using: &random)
++        let age = rarely() ? number(-3 ... 14) : number(0 ... 10.2)
++        let gap = rarely() ? number(1 ... 12) : number(4.6 ... 5.4)
++        let lacksSmoothed = [rarely(), rarely()]
++        result.snapshot.isSmoothingOn = isSmoothing
++        result.snapshot.readings = [
++            MealButtonReading(
++                date: minutes(age + gap),
++                raw: Decimal(before),
++                smoothed: lacksSmoothed[0] ? nil : Decimal(smoothedBefore)
++            ),
++            MealButtonReading(
++                date: minutes(age),
++                raw: Decimal(newest),
++                smoothed: lacksSmoothed[1] ? nil : Decimal(smoothedNewest)
++            )
++        ].shuffled(using: &random)
++
++        let target = rarely() ? nil : Int(number(80 ... 130))
++        let loop = rarely() ? nil : (rarely() ? number(-2 ... 40) : number(0 ... 15.5))
++        let iob = rarely() ? nil : Decimal(Int(number(-20 ... 62))) / 10
++        let after = rarely() ? nil : (Bool.random(using: &random) ? 0 : Decimal(Int(number(1 ... 12))) / 10)
++        let maxBolus = Decimal(Int(number(3 ... 20))) / 10
++        let hasTempTarget = rarely() ? nil : rarely()
++        let reservoir: Decimal? = rarely() ? nil : (rarely() ? 0 : 50)
++        result.snapshot.normalTarget = target.map { Decimal($0) }
++        result.snapshot.lastLoop = loop.map(minutes)
++        result.snapshot.iob = iob
++        result.snapshot.bolusesAfterIOB = after
++        result.snapshot.maxBolus = maxBolus
++        result.snapshot.isTempTargetActive = hasTempTarget
++        result.snapshot.isClosedLoop = !rarely()
++        result.snapshot.isManualTempBasal = rarely()
++        result.snapshot.pump?.isBolusing = rarely()
++        result.snapshot.pump?.isSuspended = rarely()
++        result.snapshot.pump?.reservoir = reservoir
++        let press = number(60 ... 400)
++        let isPressUnknown = rarely()
++        let hasPress = Bool.random(using: &random)
++        result.lastPress = isPressUnknown ? .unavailable : (hasPress ? .at(minutes(press)) : .never)
++
++        let amount = Fixture.decimal("0.4")
++        var lines = [
++            target != nil, loop != nil, iob != nil, after != nil, hasTempTarget == false,
++            result.snapshot.isClosedLoop, !result.snapshot.isManualTempBasal,
++            result.snapshot.pump?.isBolusing == false, result.snapshot.pump?.isSuspended == false,
++            (reservoir ?? 0) >= amount, amount <= maxBolus, (iob ?? 0) + (after ?? 0) + amount <= 6,
++            (0 ... 10).contains(age), (0 ... 15).contains(loop ?? -1), (3 ... 8).contains(gap),
++            !isPressUnknown, !hasPress || press > 120, !isSmoothing || lacksSmoothed == [false, false]
++        ]
++        let series = isSmoothing ? [(newest, before), (smoothedNewest, smoothedBefore)] : [(newest, before)]
++        // Per 5 minutes. A shorter time between the readings is scaled up, a longer one is not scaled down.
++        let rates = series.map { Double($0.0 - $0.1) * (gap < 4.5 ? 5 / gap : 1) }
++        // One of the two values below the ceiling and one of the two falling is enough, also when it is not the same one.
++        lines.append(!(series.contains { $0.0 < 180 } && rates.contains { $0 < -9 }))
++        for (glucose, rate) in zip(series.map(\.0), rates) {
++            lines += [glucose >= target ?? 999, Double(glucose) + rate * 3 >= 70]
++        }
++        result.isFine = !lines.contains(false)
++        result.text = "now \(newest) before \(before) smoothed \(smoothedNewest)/\(smoothedBefore) on \(isSmoothing) "
++            + "target \(target ?? 0) age \(age) gap \(gap)"
++        return result
++    }
++
++    @Test("Random data: allowed only when every check holds, and then always") func oracle() {
++        var random = MealButtonTestRandom(42)
++        var allowed = 0
++        var refused: [MealButtonBlock: Int] = [:]
++        for _ in 0 ..< 200_000 {
++            let item = make(&random)
++            let inputs = MealButtonInputs(snapshot: item.snapshot, lastPress: item.lastPress, now: Fixture.now)
++            switch MealButtonRules.evaluate(.small, inputs) {
++            case .allowed:
++                allowed += 1
++                #expect(item.isFine, "Allowed although a check fails: \(item.text)")
++            case let .blocked(block):
++                refused[block, default: 0] += 1
++                #expect(!item.isFine, "Refused (\(block)) although every check holds: \(item.text)")
++            }
++        }
++        #expect(allowed > 1000, "\(allowed)")
++        #expect(refused.count >= 12, "\(refused)")
++    }
++
++    @Test("High and falling fast is allowed") func highAndFalling() {
++        #expect(Fixture.evaluate { $0.readings = Fixture.readings(from: 344, to: 324) }.isAllowed)
++        #expect(Fixture.evaluate { $0.readings = Fixture.readings(from: 221, to: 181) } == .blocked(.headingLow))
++        #expect(Fixture.evaluate { $0.readings = Fixture.readings(from: 211, to: 181) }.isAllowed)
++    }
++}
 diff --git a/TrioTests/MealButtonTests/MealButtonServiceTests.swift b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
 new file mode 100644
-index 000000000..4f2543689
+index 000000000..95c89b325
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonServiceTests.swift
-@@ -0,0 +1,744 @@
+@@ -0,0 +1,987 @@
 +import CoreData
 +import Foundation
++import LoopKit
 +import Swinject
 +import Testing
 +@testable import Trio
@@ -4442,6 +5269,16 @@ index 000000000..4f2543689
 +        }
 +    }
 +
++    @Test("Leaving closed loop during Face ID blocks") func leavesClosedLoop() async {
++        access.duringUnlock = { [access] in access.current.isClosedLoop = false }
++        await pressAndConfirm()
++        #expect(access.boluses.isEmpty)
++        #expect(store.press == nil)
++        #expect(notes.results == ["blocked"])
++        #expect(notes.reasons == ["not_closed_loop"])
++        #expect(outcome == .blocked(message: MealButtonText.notClosedLoop()))
++    }
++
 +    @Test("The check after Face ID uses the time after Face ID") func recheckTime() async {
 +        access.duringUnlock = { [clock] in clock.now = clock.now.addingTimeInterval(11 * 60) }
 +        await pressAndConfirm()
@@ -4514,10 +5351,58 @@ index 000000000..4f2543689
 +        #expect(notes.reasons.last == "recent_press")
 +    }
 +
++    @Test("Every error of the pump counts as maybe given: no second bolus, no target") func pumpErrors() async {
++        struct Lost: LocalizedError { var errorDescription: String? { "no answer" } }
++        let errors: [Error] = [
++            PumpManagerError.connection(Lost()),
++            PumpManagerError.communication(Lost()),
++            PumpManagerError.deviceState(Lost()),
++            PumpManagerError.configuration(Lost()),
++            PumpManagerError.uncertainDelivery,
++            APSError.pumpError(PumpManagerError.communication(Lost())),
++            Lost()
++        ]
++        for error in errors {
++            let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++            let store = InMemoryMealButtonPressStore()
++            let notes = RecordingMealButtonNotes()
++            let service = Self.makeService(access, store, notes, clock)
++            access.bolusResult = MealButtonBolusResult(BolusEnactmentResult.failure(message: "m", error: error))
++            #expect(access.bolusResult == .uncertain, "\(error)")
++            for button in [MealButton.small, .large, .small] {
++                await service.press(button)
++                await service.confirm()?.value
++                service.sheetClosed()
++            }
++            #expect(access.boluses.count == 1, "\(error)")
++            #expect(access.targets.isEmpty)
++            #expect(notes.results == ["uncertain", "blocked", "blocked"], "\(error)")
++            #expect(notes.reasons.last == "recent_press")
++        }
++    }
++
++    @Test("Another target started meanwhile, or that cannot be read: given, without ours, each with its own reason", arguments: [
++        (MealButtonTargetError.alreadyActive, "temp_target_active"),
++        (MealButtonTargetError.unknown, "temp_target_unknown")
++    ]) func targetRefused(error: MealButtonTargetError, reason: String) async {
++        access.targetError = error
++        await pressAndConfirm()
++        guard case let .given(_, isTargetSet, shown)? = outcome else {
++            Issue.record("Expected given, got \(service.phase)")
++            return
++        }
++        #expect(!isTargetSet)
++        #expect(shown == reason)
++        #expect(notes.results == ["given"])
++        #expect(notes.reasons == [reason])
++        #expect(notes.notes.first?.isTargetSet == false)
++        #expect(store.press?.isResolved == true, "The press counts")
++    }
++
 +    @Test("Given but the target fails: the user hears both, and the waiting time stays") func targetFails() async throws {
 +        access.targetError = TestFailure()
 +        await pressAndConfirm()
-+        guard case let .given(_, isTargetSet)? = outcome else {
++        guard case let .given(_, isTargetSet, _)? = outcome else {
 +            Issue.record("Expected given, got \(service.phase)")
 +            return
 +        }
@@ -4732,6 +5617,91 @@ index 000000000..4f2543689
 +        #expect(again.notes.isEmpty)
 +    }
 +
++    /// What the next launch reports, from the press as it was on disk.
++    private func notesAfterRestart(from press: MealButtonPress?) -> (notes: [MealButtonNote], press: MealButtonPress?) {
++        let disk = InMemoryMealButtonPressStore()
++        disk.press = press
++        let notes = RecordingMealButtonNotes()
++        let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++        _ = Self.makeService(access, disk, notes, clock)
++        #expect(access.boluses.isEmpty && access.targets.isEmpty, "A restart only reports")
++        return (notes.notes, disk.press)
++    }
++
++    @Test("The app stops while the target is being set: given, target unknown") func killedDuringTarget() async {
++        var onDisk: MealButtonPress?
++        access.duringTarget = { [store] in onDisk = store.press }
++        await pressAndConfirm()
++        #expect(notes.reasons == [nil])
++        let restart = notesAfterRestart(from: onDisk)
++        #expect(restart.notes.map(\.result) == [.given])
++        #expect(restart.notes.map(\.reason) == ["target_interrupted"])
++        #expect(restart.notes.map(\.isTargetSet) == [nil])
++        #expect(restart.notes.map(\.pressId) == notes.notes.map(\.pressId))
++        #expect(restart.press?.isResolved == true)
++    }
++
++    @Test("The app stops before the note is taken: the next launch sends the same note", arguments: [
++        MealButtonBolusResult.enacted,
++        .uncertain,
++        .failed(message: "refused")
++    ]) func killedBeforeNote(result: MealButtonBolusResult) async {
++        var onDisk: MealButtonPress?
++        access.bolusResult = result
++        notes.onPost = { [store] in onDisk = store.press }
++        await pressAndConfirm()
++        let restart = notesAfterRestart(from: onDisk)
++        #expect(restart.notes == notes.notes, "The same result, values and id")
++        #expect(restart.notes.count == 1)
++        #expect(
++            (restart.press == nil) == (result == .failed(message: "refused")),
++            "Only a bolus that never went out is forgotten"
++        )
++    }
++
++    @Test("The last write fails: the next launch repeats the result, and does not change it") func notResolved() async {
++        store.failsToResolve = true
++        await pressAndConfirm()
++        store.failsToResolve = false
++        _ = Self.makeService(access, store, notes, clock)
++        #expect(notes.results == ["given", "given"])
++        #expect(notes.notes.first == notes.notes.last)
++        _ = Self.makeService(access, store, notes, clock)
++        #expect(notes.notes.count == 2)
++    }
++
++    @Test("Random taps, closes and confirms: never two boluses, and none without Face ID") func randomOrder() async {
++        for seed in 1 ... 300 {
++            var random = MealButtonTestRandom(UInt64(seed))
++            let access = FakeMealButtonAccess(MealButtonFixture.snapshot())
++            let isUnlocked = Int.random(in: 0 ..< 3, using: &random) > 0
++            access.unlockResult = .success(isUnlocked)
++            access.bolusResult = Bool.random(using: &random) ? .enacted : .uncertain
++            access.duringBolus = {
++                await Task.yield()
++                await Task.yield()
++            }
++            let service = Self.makeService(access, InMemoryMealButtonPressStore(), RecordingMealButtonNotes(), clock)
++            var tasks: [Task<Void, Never>] = []
++            for _ in 0 ..< 40 {
++                switch Int.random(in: 0 ..< 6, using: &random) {
++                case 0: tasks.append(Task { await service.press(.small) })
++                case 1: tasks.append(Task { await service.press(.large) })
++                case 2: if let task = service.confirm() { tasks.append(task) }
++                case 3: service.sheetClosed()
++                case 4: service.sheetDisappeared(service.sheetAppeared())
++                default: await Task.yield()
++                }
++            }
++            service.sheetClosed()
++            for task in tasks { await task.value }
++            #expect(access.boluses.count <= 1, "seed \(seed)")
++            #expect(isUnlocked || access.boluses.isEmpty, "seed \(seed)")
++            #expect(access.targets.count <= access.boluses.count, "seed \(seed)")
++            #expect(access.bolusResult == .enacted || access.targets.isEmpty, "seed \(seed)")
++        }
++    }
++
 +    // MARK: Settings
 +
 +    @Test("Saving settings needs Face ID") func saveSettings() async {
@@ -4768,6 +5738,7 @@ index 000000000..4f2543689
 +    @Test("The answers of the pump") func answers() async {
 +        #expect(await MealButtonBolusCall.run { $0(.enacted(message: "")) } == .enacted)
 +        #expect(await MealButtonBolusCall.run { $0(.failed(message: "no", error: nil)) } == .failed(message: "no"))
++        #expect(await MealButtonBolusCall.run { $0(.failed(message: "no", error: TestFailure())) } == .uncertain)
 +        #expect(
 +            await MealButtonBolusCall.run { $0(.uncertainDelivery(message: "", error: TestFailure())) } == .uncertain
 +        )
@@ -4834,6 +5805,9 @@ index 000000000..4f2543689
 +        #expect(target.hasSuffix("mmol/L"))
 +        #expect(text(.given, isTargetSet: true) == MealButtonText.noteGiven(title, amount, target, MealButtonText.minutes("45")))
 +        #expect(text(.given, "target_failed", isTargetSet: false) == MealButtonText.noteTargetNotSet(title, amount))
++        #expect(text(.given, "temp_target_active", isTargetSet: false) == MealButtonText.noteTargetActive(title, amount))
++        #expect(text(.given, "temp_target_unknown", isTargetSet: false) == MealButtonText.noteTargetUnknown(title, amount))
++        #expect(text(.given, "target_interrupted") == MealButtonText.noteTargetInterrupted(title, amount))
 +        #expect(text(.cancelled) == MealButtonText.noteCancelled(title))
 +        #expect(text(.cancelled, "authentication") == MealButtonText.noteNotAuthenticated(title))
 +        #expect(text(.cancelled, "not_shown") == MealButtonText.noteNotShown(title))
@@ -4873,6 +5847,47 @@ index 000000000..4f2543689
 +        }
 +        store.clear()
 +        #expect(FileMealButtonPressStore(directory: directory).lastPress() == .never)
++    }
++
++    @Test("What is known of the result survives a restart, with every digit") func fileWithNote() {
++        let directory = newDirectory()
++        defer { try? FileManager.default.removeItem(at: directory) }
++        var stored = press(at: Date())
++        stored.note = MealButtonNote(
++            pressId: stored.id,
++            button: .small,
++            result: .given,
++            reason: MealButtonNote.targetInterruptedReason,
++            bolus: stored.bolus,
++            target: 100,
++            duration: 45,
++            measurements: MealButtonMeasurements(
++                glucose: 151,
++                smoothed: nil,
++                rate: -3,
++                iob: MealButtonFixture.decimal("1.23456789012345")
++            ),
++            units: .mmolL,
++            createdAt: stored.date
++        )
++        #expect(FileMealButtonPressStore(directory: directory).save(stored))
++        #expect(FileMealButtonPressStore(directory: directory).load() == stored)
++    }
++
++    @Test("A press of an earlier version, or with an unreadable result, still counts and can be reported") func oldPress() throws {
++        let directory = newDirectory()
++        defer { try? FileManager.default.removeItem(at: directory) }
++        let folder = directory.appendingPathComponent("MealButtons", isDirectory: true)
++        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
++        let old = #""id":"a","button":"small","bolus":0.4,"target":100,"duration":45,"date":700000000,"isResolved":false"#
++        for json in ["{\(old)}", "{\(old),\"note\":{\"result\":\"unheard of\"}}", "{\(old),\"note\":null}"] {
++            try Data(json.utf8).write(to: folder.appendingPathComponent("last-press.json"))
++            let store = FileMealButtonPressStore(directory: directory)
++            #expect(store.load()?.id == "a")
++            #expect(store.load()?.isResolved == false)
++            #expect(store.load()?.note == nil)
++            #expect(store.lastPress() == .at(Date(timeIntervalSinceReferenceDate: 700_000_000)))
++        }
 +    }
 +
 +    @Test("A damaged file counts as a press when it was written; an unreadable one is unknown") func damaged() throws {
@@ -4946,6 +5961,33 @@ index 000000000..4f2543689
 +        }
 +    }
 +
++    private func addBolus(_ amount: String, secondsAgo: Double) async throws {
++        let amount = MealButtonFixture.decimal(amount)
++        try await context.perform {
++            let event = PumpEventStored(context: context)
++            event.id = UUID().uuidString
++            event.timestamp = now.addingTimeInterval(-secondsAgo)
++            event.type = PumpEventStored.EventType.bolus.rawValue
++            let bolus = BolusStored(context: context)
++            bolus.amount = amount as NSDecimalNumber
++            bolus.pumpEvent = event
++            try context.save()
++        }
++    }
++
++    @Test("The boluses after a moment are added up") func boluses() async throws {
++        func sum(after seconds: Double) async throws -> Decimal {
++            try await MealButtonStoreReader.boluses(in: stack.newTaskContext(), after: now.addingTimeInterval(-seconds))
++        }
++        #expect(try await sum(after: 600) == 0)
++        try await addBolus("0.5", secondsAgo: 300)
++        try await addBolus("0.2", secondsAgo: 20)
++        try await addBolus("0.1", secondsAgo: 10)
++        #expect(try await sum(after: 600) == MealButtonFixture.decimal("0.8"))
++        #expect(try await sum(after: 300) == MealButtonFixture.decimal("0.3"), "The bolus of that moment itself is not after it")
++        #expect(try await sum(after: 5) == 0)
++    }
++
 +    private func addTempTarget(minutesAgo: Double, duration: Int, isEnabled: Bool = true) async throws {
 +        try await context.perform {
 +            let row = TempTargetStored(context: context)
@@ -4982,7 +6024,7 @@ index 000000000..4f2543689
 +    }
 +}
 +
-+private final class SilentAlerts: Assembly {
++final class SilentAlerts: Assembly {
 +    private let alerts: SpyAlertManager
 +
 +    init(alerts: SpyAlertManager) { self.alerts = alerts }
@@ -5037,6 +6079,33 @@ index 000000000..4f2543689
 +        #expect(alerts.issuedAlerts.map(\.identifier.managerIdentifier) == ["trio.aps"], "The app's own alert is still raised")
 +    }
 +
++    @Test("A target started while the pump answers stays, and ours leaves nothing behind") func keepsOtherTarget() async throws {
++        try await access.startTempTarget(150, duration: 60)
++        await #expect(throws: MealButtonTargetError.alreadyActive) {
++            try await access.startTempTarget(90, duration: 30)
++        }
++        #expect(try await storedTargets() == [150])
++    }
++
++    @Test("When the running target cannot be read ours is not started") func unreadableTarget() async throws {
++        let blind = LiveMealButtonAccess(
++            resolver: resolver,
++            contextProvider: { [context] in context },
++            tempTargetReader: { _, _ in throw CocoaError(.fileReadUnknown) }
++        )
++        await #expect(throws: MealButtonTargetError.unknown) { try await blind.startTempTarget(90, duration: 30) }
++        #expect(try await storedTargets() == [])
++        let snapshot = await blind.snapshot(for: .small)
++        #expect(snapshot.isTempTargetActive == nil)
++    }
++
++    private func storedTargets() async throws -> [Decimal] {
++        try await context.perform { [context] in
++            try context.fetch(TempTargetStored.fetchRequest() as NSFetchRequest<TempTargetStored>)
++                .compactMap { $0.target?.decimalValue }
++        }
++    }
++
 +    @Test("The temporary target runs with the button's target and duration") func tempTarget() async throws {
 +        try await access.startTempTarget(100, duration: 45)
 +        let snapshot = await access.snapshot(for: .small)
@@ -5051,10 +6120,10 @@ index 000000000..4f2543689
 +}
 diff --git a/TrioTests/MealButtonTests/MealButtonTestSupport.swift b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
 new file mode 100644
-index 000000000..b6a8c0cd4
+index 000000000..74e96205e
 --- /dev/null
 +++ b/TrioTests/MealButtonTests/MealButtonTestSupport.swift
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,167 @@
 +import Foundation
 +@testable import Trio
 +
@@ -5098,8 +6167,11 @@ index 000000000..b6a8c0cd4
 +            manualReadings: [],
 +            normalTarget: 110,
 +            iob: 1,
++            bolusesAfterIOB: 0,
 +            maxBolus: 5,
 +            maxIOB: 6,
++            isClosedLoop: true,
++            isManualTempBasal: false,
 +            lastLoop: minutesAgo(2, now),
 +            pump: MealButtonPump(roundedBolus: decimal("0.4"), isSuspended: false, isBolusing: false, reservoir: 100),
 +            isTempTargetActive: false
@@ -5135,6 +6207,8 @@ index 000000000..b6a8c0cd4
 +    /// Runs when the bolus is sent, before its answer.
 +    var duringBolus: (() async -> Void)?
 +    var targetError: Error?
++    /// Runs while the temporary target is being started.
++    var duringTarget: (() async -> Void)?
 +    private(set) var snapshotCount = 0
 +    private(set) var unlockCount = 0
 +    private(set) var boluses: [Decimal] = []
@@ -5172,6 +6246,7 @@ index 000000000..b6a8c0cd4
 +    }
 +
 +    func startTempTarget(_ target: Decimal, duration: Decimal) async throws {
++        await duringTarget?()
 +        if let targetError { throw targetError }
 +        targets.append((target, duration))
 +    }
@@ -5181,6 +6256,10 @@ index 000000000..b6a8c0cd4
 +    var press: MealButtonPress?
 +    var isUnavailable = false
 +    var failsToSave = false
++    /// The last save of a press, the one that closes it, fails.
++    var failsToResolve = false
++    /// Every press as it was written, in order.
++    private(set) var saved: [MealButtonPress] = []
 +
 +    func lastPress() -> MealButtonLastPress {
 +        if isUnavailable { return .unavailable }
@@ -5190,7 +6269,8 @@ index 000000000..b6a8c0cd4
 +    func load() -> MealButtonPress? { isUnavailable ? nil : press }
 +
 +    func save(_ press: MealButtonPress) -> Bool {
-+        if failsToSave { return false }
++        if failsToSave || (failsToResolve && press.isResolved) { return false }
++        saved.append(press)
 +        self.press = press
 +        return true
 +    }
@@ -5200,7 +6280,14 @@ index 000000000..b6a8c0cd4
 +
 +final class RecordingMealButtonNotes: MealButtonNoteSink {
 +    private(set) var notes: [MealButtonNote] = []
-+    func post(_ note: MealButtonNote) { notes.append(note) }
++    /// Runs before a note is taken.
++    var onPost: (() -> Void)?
++
++    func post(_ note: MealButtonNote) {
++        onPost?()
++        notes.append(note)
++    }
++
 +    var results: [String] { notes.map(\.result.rawValue) }
 +    var reasons: [String?] { notes.map(\.reason) }
 +}

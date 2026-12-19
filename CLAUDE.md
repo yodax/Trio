@@ -31,7 +31,8 @@ build/signing issues — not to write app features.
 - `patches/0006-meal-buttons.patch` — two meal buttons on the home screen: each gives a fixed bolus and, once the pump
   confirmed it, starts a temporary target, after a confirm screen, Face ID and a second check. Off by default; a button
   without values is disabled, and the patch carries no values. Never weaken its rules: unknown data refuses, nothing is
-  retried, and the press is stored before the bolus is sent. This patch gives insulin: any change to it needs an
+  retried, and the press is stored before the bolus is sent. Once the pump was called, every error counts as maybe given:
+  the press stays and blocks both buttons, because not every driver tells a lost answer from a refusal. This patch gives insulin: any change to it needs an
   independent verifier and Michael's OK before it reaches `dev`. Keep its hunks clear of lines 0001-0005 add, because
   `git apply --check` tests every patch against the unpatched file.
   Every text it shows is a `MealButtonText` case with a Dutch translation in its own table `MealButtons.xcstrings`.
