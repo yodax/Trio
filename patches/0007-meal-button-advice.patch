@@ -1138,7 +1138,7 @@ index 000000000..abb01b319
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift
 new file mode 100644
-index 000000000..3c721f5bf
+index 000000000..7969397da
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift
 @@ -0,0 +1,355 @@
@@ -1333,7 +1333,7 @@ index 000000000..3c721f5bf
 +        (.smallBolus, "0.4", "0.45", "changed"),
 +        (.smallBolus, "0.4", "0.35", "changed"),
 +        (.smallBolus, "0.4", "0", "not_set"),
-+        (.smallTarget, "95", "90", "changed"),
++        (.smallTarget, "95", "91", "changed"),
 +        (.smallTarget, "95", "99", "changed")
 +    ]
 +
@@ -1411,7 +1411,7 @@ index 000000000..3c721f5bf
 +    // MARK: Reading and writing
 +
 +    @Test("Of all settings of the app only the advised one changes", arguments: [
-+        (SettingsAdviceMealButtonKey.smallBolus, "0.4", "0.45"), (.smallTarget, "95", "90"),
++        (SettingsAdviceMealButtonKey.smallBolus, "0.4", "0.45"), (.smallTarget, "95", "91"),
 +        (.largeBolus, "0.8", "0"), (.largeTarget, "95", "99")
 +    ]) func onlyOne(key: SettingsAdviceMealButtonKey, from: String, to: String) async throws {
 +        settings.settings.mealButtonCooldown = 180
@@ -1499,7 +1499,7 @@ index 000000000..3c721f5bf
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift
 new file mode 100644
-index 000000000..2542005ca
+index 000000000..91f09d294
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift
 @@ -0,0 +1,981 @@
@@ -2022,7 +2022,7 @@ index 000000000..2542005ca
 +
 +    @Test("Apply writes only that value and keeps the anchor and the rate clock", arguments: [
 +        (SettingsAdviceMealButtonKey.smallBolus, "0.4", "0.45"), (.largeBolus, "0.8", "0.1"),
-+        (.smallTarget, "95", "90"), (.largeTarget, "95", "99")
++        (.smallTarget, "95", "91"), (.largeTarget, "95", "99")
 +    ]) func apply(key: SettingsAdviceMealButtonKey, from: String, to: String) async throws {
 +        let world = try await MealButtonAdviceWorld()
 +        #expect(world.service.state.anchors[key.rawValue] == nil, "Pairing knows nothing of the buttons")
@@ -2235,9 +2235,9 @@ index 000000000..2542005ca
 +    ) func anchor() async throws {
 +        let world = try await MealButtonAdviceWorld()
 +        world.buttons.current.small.target = 99
-+        try await world.applied(.smallTarget, "99", "90")
++        try await world.applied(.smallTarget, "99", "91")
 +        world.later(days: 6)
-+        try await world.applied(.smallTarget, "90", "82")
++        try await world.applied(.smallTarget, "91", "82")
 +        #expect(world.service.state.anchors["mealButtonSmallTarget"] == .scalar(99))
 +        world.later(days: 6)
 +        // 79 is 3.7% below 82, but 20.2% below 99.
@@ -2263,7 +2263,7 @@ index 000000000..2542005ca
 +        LongRun(version: 1, key: "autosens_min", steps: ["0.8", "0.7"], within: "0.65", beyond: "0.6"),
 +        LongRun(version: 1, key: "autosens_max", steps: ["1.2", "1.3", "1.4"], within: "1.35", beyond: "1.5"),
 +        // Version 2: less insulin, then more.
-+        LongRun(version: 2, key: "mealButtonSmallTarget", steps: ["79", "90"], within: "94", beyond: "99"),
++        LongRun(version: 2, key: "mealButtonSmallTarget", steps: ["79", "89"], within: "94", beyond: "99"),
 +        LongRun(version: 2, key: "mealButtonLargeTarget", steps: ["108", "98", "89"], within: "87", beyond: "81")
 +    ]
 +
@@ -2298,7 +2298,7 @@ index 000000000..2542005ca
 +        let before = world.buttons.current
 +        try await world.applied(.smallBolus, "0.4", "0.6")
 +        world.later(days: 6)
-+        try await world.applied(.largeTarget, "95", "90")
++        try await world.applied(.largeTarget, "95", "91")
 +        await world.service.unpair()
 +        #expect(world.buttons.current == before)
 +        #expect(world.service.state.mealButtons == SettingsAdviceMealButtonState())
@@ -2420,10 +2420,10 @@ index 000000000..2542005ca
 +        #expect(text(.smallTarget, 98, 97).contains("(98 mg/dL)"))
 +        #expect(text(.smallTarget, 98, 97).contains("(97 mg/dL)"))
 +
-+        try await world.push(.smallBolus, "0.4", "0.5")
++        try await world.push(.smallBolus, "0.4", "0.6")
 +        var shown = world.service.text(of: try #require(world.service.state.staged))
 +        #expect(shown.contains("tester"))
-+        #expect(shown.hasSuffix("(+25%)"))
++        #expect(shown.hasSuffix("(+50%)"))
 +        try await world.push(.smallBolus, "0.4", "0")
 +        shown = world.service.text(of: try #require(world.service.state.staged))
 +        #expect(shown.hasSuffix(SettingsAdviceMealButtonText.off()), "No percentage for off")
@@ -2653,6 +2653,95 @@ index 000000000..0471e193a
 +++ b/TrioTests/SettingsAdviceTests/advice-v1-state.json
 @@ -0,0 +1 @@
 +{"anchors":{"autosens_min":0.8,"max_iob":5,"sens@Default":[[0,90]],"autosens_max":1.2,"insulinPeakTime":75,"basal@Sport":[[0,0.6]],"maxBasal":3,"maxSMBBasalMinutes":45,"basal@Default":[[0,0.8],[28800,0.9]]},"pendingRestores":[{"from":5,"key":"max_iob","to":6,"id":"805b54ad-70d3-4423-b9dc-ee7153740f7e"}],"lastApplied":{"autosens_max":1.1},"pairedAt":1800000000,"lastChange":{"adviceId":"00000000-0000-4000-8000-000000000002","key":"autosens_max","previous":1.2,"applied":1.1},"lastAppliedAt":1800172800,"ledger":{"adviceIds":{"00000000-0000-4000-8000-000000000005":1800345600,"00000000-0000-4000-8000-000000000003":1800345600,"00000000-0000-4000-8000-000000000002":1800172800,"00000000-0000-4000-8000-000000000004":1800345600},"totpCounters":[60011520,60011521,60011519]},"staged":{"receivedAt":1800345600,"message":{"totp":"601340","source":"weekly","schemaVersion":1,"approvedBy":"tester","baseFingerprint":"00112233aabbccdd","expiresAt":1800432000,"change":{"to":0.75,"key":"autosens_min","from":0.8,"kind":"preference"},"issuedAt":1800345600,"adviceId":"00000000-0000-4000-8000-000000000005","sid":"0123456789abcdef"},"percentChanges":[-6.3]},"sid":"0123456789abcdef"}
+diff --git a/TrioTests/SettingsAdviceTests/advice-vectors-v2.json b/TrioTests/SettingsAdviceTests/advice-vectors-v2.json
+new file mode 100644
+index 000000000..ef7c40551
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/advice-vectors-v2.json
+@@ -0,0 +1,83 @@
++{
++ "schemaVersion": 2,
++ "about": "Test vectors for docs/advice-channel.md §11 (meal-button values). Shared by Trio and the watcher; both run every vector. Receipt-only checks and the version/kind combinations are tested separately.",
++ "fields": {
++  "setting": "key, kind, and the button's own values: enabled (all buttons), bolus, target (mg/dL), hardMaximum; plus maxBolus, maxIOB and pumpStep. null = not set. pumpStep is known to Trio only: the sender skips the vectors marked phoneOnly",
++  "current": "value now; null = off",
++  "anchor": "stored anchor",
++  "lastApplied": "value this channel last applied, or null",
++  "lastAppliedAt": "Unix s of the last change applied through the channel, any setting, or null",
++  "now": "Unix s",
++  "source": "weekly or guard:<id>",
++  "expect": "staged, or refused with reason"
++ },
++ "checkOrder": [
++  "not_allowed",
++  "conflict",
++  "out_of_bounds",
++  "direction",
++  "limit",
++  "rate"
++ ],
++ "rules": {
++  "bolusMoreMaxU": 0.5,
++  "bolusStepU": 0.05,
++  "targetMin": 79,
++  "targetMax": 99,
++  "targetMorePct": 10,
++  "targetLessPct": 15,
++  "targetCumulativePct": 20,
++  "moreInsulinMinGapS": 518400,
++  "lessInsulinMinGapS": 86400
++ },
++ "vectors": [
++  {"id": "sb-up", "desc": "small bolus up one step", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.4}, "expect": {"result": "staged"}},
++  {"id": "sb-hardmax", "desc": "small bolus up to its hard maximum", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.65}, "expect": {"result": "staged"}},
++  {"id": "sb-over-hardmax", "desc": "one step over the hard maximum", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.7}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "lb-up-half", "desc": "large bolus up by exactly 0.5 U", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 1.15}, "expect": {"result": "staged"}},
++  {"id": "lb-up-over-half", "desc": "one step over 0.5 U, below the hard maximum", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 1.2}, "expect": {"result": "refused", "reason": "limit"}},
++  {"id": "lb-up-percent-free", "desc": "+100% is fine: no percentage for a bolus", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.1, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.1, "anchor": 0.1, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.1, "to": 0.2}, "expect": {"result": "staged"}},
++  {"id": "lb-no-cumulative", "desc": "far from the anchor, no cumulative limit", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 1.15, "target": 88, "hardMaximum": 2, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 1.15, "anchor": 0.65, "lastApplied": 1.15, "lastAppliedAt": 1799395200, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 1.15, "to": 1.65}, "expect": {"result": "staged"}},
++  {"id": "lb-down-small", "desc": "less by one step", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 0.6}, "expect": {"result": "staged"}},
++  {"id": "lb-down-large", "desc": "less by more than 0.5 U is allowed", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 1.35, "target": 88, "hardMaximum": 1.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 1.35, "anchor": 1.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 1.35, "to": 0.25}, "expect": {"result": "staged"}},
++  {"id": "sb-off", "desc": "off", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0}, "expect": {"result": "staged"}},
++  {"id": "lb-off-large", "desc": "off from more than 0.5 U", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 1.15, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 1.15, "anchor": 1.15, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 1.15, "to": 0}, "expect": {"result": "staged"}},
++  {"id": "lb-off-guard", "desc": "a guard may switch a bolus off", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "guard:meal-lows", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 0}, "expect": {"result": "staged"}},
++  {"id": "sb-from-off", "desc": "a cleared bolus cannot be set again", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": null, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": null, "anchor": null, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0, "to": 0.35}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "st-on-off-button", "desc": "target of a button whose bolus is off", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": null, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 88, "to": 91}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "sb-no-target", "desc": "button without a target", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": null, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "sb-no-hardmax", "desc": "button without a hard maximum", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": null, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "sb-switched-off", "desc": "buttons switched off, also toward less", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": false, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "sb-wrong-kind", "desc": "meal-button key under another kind", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "preference", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "dur-not-allowed", "desc": "the duration is not on the channel", "setting": {"key": "mealButtonSmallDuration", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 30, "anchor": 30, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallDuration", "from": 30, "to": 45}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "hm-not-allowed", "desc": "the hard maximum is not on the channel", "setting": {"key": "mealButtonSmallMaxBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallMaxBolus", "from": 0.65, "to": 0.55}, "expect": {"result": "refused", "reason": "not_allowed"}},
++  {"id": "sb-conflict", "desc": "from is not the current value", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.45, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.45, "anchor": 0.45, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.4}, "expect": {"result": "refused", "reason": "conflict"}},
++  {"id": "st-conflict", "desc": "target changed meanwhile", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 94, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 94, "anchor": 94, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 88, "to": 86}, "expect": {"result": "refused", "reason": "conflict"}},
++  {"id": "sb-off-step", "desc": "not on 0.05", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.38}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "lb-pump-step", "desc": "on 0.05 but not on this pump's 0.1", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.7, "target": 88, "hardMaximum": 1.2, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.1}, "current": 0.7, "anchor": 0.7, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.7, "to": 0.75}, "expect": {"result": "refused", "reason": "out_of_bounds"}, "phoneOnly": true},
++  {"id": "lb-pump-step-ok", "desc": "on this pump's 0.1", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.7, "target": 88, "hardMaximum": 1.2, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.1}, "current": 0.7, "anchor": 0.7, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.7, "to": 0.8}, "expect": {"result": "staged"}},
++  {"id": "lb-over-maxbolus", "desc": "above max bolus", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 0.85, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 0.95}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "lb-over-maxiob", "desc": "above max IOB", "setting": {"key": "mealButtonLargeBolus", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 0.85, "pumpStep": 0.05}, "current": 0.65, "anchor": 0.65, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeBolus", "from": 0.65, "to": 0.95}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "sb-negative", "desc": "negative", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": -0.05}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "sb-noop", "desc": "nothing changes", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.35}, "expect": {"result": "refused", "reason": "direction"}},
++  {"id": "sb-guard-up", "desc": "a guard may not go toward more", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "guard:meal-lows", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.4}, "expect": {"result": "refused", "reason": "direction"}},
++  {"id": "st-guard-down", "desc": "a guard may not lower a target", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "guard:meal-lows", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 88, "to": 85}, "expect": {"result": "refused", "reason": "direction"}},
++  {"id": "st-guard-up", "desc": "a guard may raise a target", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "guard:meal-lows", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 88, "to": 95}, "expect": {"result": "staged"}},
++  {"id": "st-more-10", "desc": "target 10% lower exactly", "setting": {"key": "mealButtonLargeTarget", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 90, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 90, "anchor": 90, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeTarget", "from": 90, "to": 81}, "expect": {"result": "staged"}},
++  {"id": "st-more-over", "desc": "9 of 88 is just over 10%", "setting": {"key": "mealButtonLargeTarget", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeTarget", "from": 88, "to": 79}, "expect": {"result": "refused", "reason": "limit"}},
++  {"id": "st-less-max", "desc": "target up to the upper bound", "setting": {"key": "mealButtonLargeTarget", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeTarget", "from": 88, "to": 99}, "expect": {"result": "staged"}},
++  {"id": "st-over-bound", "desc": "above 99", "setting": {"key": "mealButtonLargeTarget", "kind": "mealButton", "enabled": true, "bolus": 0.65, "target": 88, "hardMaximum": 1.15, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonLargeTarget", "from": 88, "to": 100}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "st-low-bound", "desc": "79 is the lowest", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 85, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 85, "anchor": 85, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 85, "to": 79}, "expect": {"result": "staged"}},
++  {"id": "st-under-bound", "desc": "78 is below 4.4 mmol/L", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 85, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 85, "anchor": 85, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 85, "to": 78}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "st-less-over", "desc": "+16% toward less is over 15%", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 79, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 79, "anchor": 79, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 79, "to": 92}, "expect": {"result": "refused", "reason": "limit"}},
++  {"id": "st-less-15", "desc": "just under 15%", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 79, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 79, "anchor": 79, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 79, "to": 90}, "expect": {"result": "staged"}},
++  {"id": "st-cumulative", "desc": "20.2% below the anchor", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 85, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 85, "anchor": 99, "lastApplied": 85, "lastAppliedAt": 1799395200, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 85, "to": 79}, "expect": {"result": "refused", "reason": "limit"}},
++  {"id": "st-fraction", "desc": "targets are whole mg/dL", "setting": {"key": "mealButtonSmallTarget", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 88, "anchor": 88, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallTarget", "from": 88, "to": 88.5}, "expect": {"result": "refused", "reason": "out_of_bounds"}},
++  {"id": "sb-rate-more", "desc": "more within 6 days of any change", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": 1799481601, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.4}, "expect": {"result": "refused", "reason": "rate"}},
++  {"id": "sb-rate-more-ok", "desc": "more after exactly 6 days", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": 1799481600, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.4}, "expect": {"result": "staged"}},
++  {"id": "sb-rate-less", "desc": "less within 24 h", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": 1799913601, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "rate"}},
++  {"id": "sb-rate-less-ok", "desc": "less after exactly 24 h", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": 1799913600, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "staged"}},
++  {"id": "sb-off-rate", "desc": "off within 24 h is also refused: the phone can always do it", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": 1799996400, "now": 1800000000, "source": "weekly", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0}, "expect": {"result": "refused", "reason": "rate"}},
++  {"id": "bad-source", "desc": "the on-demand review is no source", "setting": {"key": "mealButtonSmallBolus", "kind": "mealButton", "enabled": true, "bolus": 0.35, "target": 88, "hardMaximum": 0.65, "maxBolus": 8, "maxIOB": 12, "pumpStep": 0.05}, "current": 0.35, "anchor": 0.35, "lastApplied": null, "lastAppliedAt": null, "now": 1800000000, "source": "ondemand", "change": {"kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.35, "to": 0.3}, "expect": {"result": "refused", "reason": "not_allowed"}}
++ ]
++}
 diff --git a/docs/advice-channel-meal-buttons.md b/docs/advice-channel-meal-buttons.md
 new file mode 100644
 index 000000000..ee2b11d94
