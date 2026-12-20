@@ -7,10 +7,10 @@ independent verifier and the owner's OK before it reaches dev.
 
 diff --git a/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings b/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings
 new file mode 100644
-index 000000000..d7260b3f6
+index 000000000..93df09ccb
 --- /dev/null
 +++ b/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings
-@@ -0,0 +1,846 @@
+@@ -0,0 +1,931 @@
 +{
 +  "sourceLanguage" : "en",
 +  "strings" : {
@@ -461,6 +461,91 @@ index 000000000..d7260b3f6
 +        }
 +      }
 +    },
++    "Nothing has changed: insulin delivery is suspended. Resume it first." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Nothing has changed: insulin delivery is suspended. Resume it first."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Er is niets veranderd: de insulinetoediening is onderbroken. Hervat die eerst."
++          }
++        }
++      }
++    },
++    "Nothing has changed: no pump is connected." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Nothing has changed: no pump is connected."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Er is niets veranderd: er is geen pomp verbonden."
++          }
++        }
++      }
++    },
++    "The change was not completed. The pump may hold the new basal rates, while Trio still uses the old ones. Check the basal rates on the pump." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The change was not completed. The pump may hold the new basal rates, while Trio still uses the old ones. Check the basal rates on the pump."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De wijziging is niet voltooid. De pomp heeft misschien de nieuwe basaalsnelheden, terwijl Trio nog de oude gebruikt. Controleer de basaalsnelheden op de pomp."
++          }
++        }
++      }
++    },
++    "The change was not completed. The pump may hold the new max basal or another one, while Trio still uses the old one. Close Trio completely and open it again: it then sends its own max basal to the pump. Check it on the pump." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The change was not completed. The pump may hold the new max basal or another one, while Trio still uses the old one. Close Trio completely and open it again: it then sends its own max basal to the pump. Check it on the pump."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De wijziging is niet voltooid. De pomp heeft misschien de nieuwe maximale basaalsnelheid of een andere, terwijl Trio nog de oude gebruikt. Sluit Trio helemaal af en open het opnieuw: Trio stuurt dan zijn eigen maximale basaalsnelheid naar de pomp. Controleer die op de pomp."
++          }
++        }
++      }
++    },
++    "The pump refused the change or did not confirm it. Trio still uses the old value. Check the value on the pump." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "The pump refused the change or did not confirm it. Trio still uses the old value. Check the value on the pump."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "De pomp heeft de wijziging geweigerd of niet bevestigd. Trio gebruikt nog de oude waarde. Controleer de waarde op de pomp."
++          }
++        }
++      }
++    },
 +    "The phone could not store the change or check the result. Look up the current value in the settings, and try again later." : {
 +      "extractionState" : "manual",
 +      "localizations" : {
@@ -859,10 +944,10 @@ index 000000000..d7260b3f6
 +}
 diff --git a/Trio/Sources/Models/SettingsAdviceMealButtonText.swift b/Trio/Sources/Models/SettingsAdviceMealButtonText.swift
 new file mode 100644
-index 000000000..c0a0407aa
+index 000000000..174cb2ab7
 --- /dev/null
 +++ b/Trio/Sources/Models/SettingsAdviceMealButtonText.swift
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,131 @@
 +import Foundation
 +
 +/// Every text of the settings-advice screen and its messages. The raw value is the English text and the key in
@@ -908,6 +993,14 @@ index 000000000..c0a0407aa
 +    case notStored = "The phone could not store the change. Nothing has changed. Try again."
 +    case unknownResult =
 +        "The phone could not store the change or check the result. Look up the current value in the settings, and try again later."
++    case pumpNotConnected = "Nothing has changed: no pump is connected."
++    case pumpSuspended = "Nothing has changed: insulin delivery is suspended. Resume it first."
++    case pumpRefused =
++        "The pump refused the change or did not confirm it. Trio still uses the old value. Check the value on the pump."
++    case pumpMayHoldNewLimit =
++        "The change was not completed. The pump may hold the new max basal or another one, while Trio still uses the old one. Close Trio completely and open it again: it then sends its own max basal to the pump. Check it on the pump."
++    case pumpMayHoldNewRates =
++        "The change was not completed. The pump may hold the new basal rates, while Trio still uses the old ones. Check the basal rates on the pump."
 +    case invalidCode = "This is not a valid settings-advice pairing code."
 +    case wrongNightscout = "The pairing code is for another Nightscout site than the one Trio uses."
 +    case settingNotAllowed = "this setting may not be changed."
@@ -944,12 +1037,23 @@ index 000000000..c0a0407aa
 +        case .changed: return changed()
 +        case .notStored: return notStored()
 +        case .unknownResult: return unknownResult()
++        case let .pump(problem, _): return text(for: problem)
 +        case .invalidCode: return invalidCode()
 +        case .wrongNightscout: return wrongNightscout()
 +        case .expired: return notApplied(expired())
 +        case .nothingToApply: return notApplied(nothingToApply())
 +        case .keychain: return notApplied(keychain())
 +        case let .refused(reason): return notApplied(text(for: reason, isMealButton: isMealButton))
++        }
++    }
++
++    private static func text(for problem: SettingsAdvicePumpProblem) -> String {
++        switch problem {
++        case .notConnected: return pumpNotConnected()
++        case .suspended: return pumpSuspended()
++        case .refused: return pumpRefused()
++        case .mayHoldNewLimit: return pumpMayHoldNewLimit()
++        case .mayHoldNewRates: return pumpMayHoldNewRates()
 +        }
 +    }
 +
@@ -1798,15 +1902,16 @@ index 000000000..9b4d33dd1
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+Writing.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+Writing.swift
 new file mode 100644
-index 000000000..cfcbb7adc
+index 000000000..41ce90e36
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+Writing.swift
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,231 @@
 +import Foundation
 +
 +// Writing a setting so that the phone never claims more than its disk holds (docs/advice-channel.md §6). The state as it will
 +// be afterwards is stored first, with the rate clock, the previous value and a record of the write. Only then is the setting
-+// written and read back from disk, and the record removed. After a stop at any point in between, the record tells the next
++// written and read back from disk, and the record removed. The result is posted only once the disk holds the state without the
++// record, so a record that is found has not been reported. After a stop at any point in between, the record tells the next
 +// start what to look for.
 +
 +@MainActor extension SettingsAdviceService {
@@ -1864,7 +1969,9 @@ index 000000000..cfcbb7adc
 +        guard readState(), let pending = state.pendingWrite else { return .landed }
 +        let from = pending.from.normalizedForAdvice
 +        let to = pending.to.normalizedForAdvice
-+        if let found = values(of: pending.storageKey), found.current != found.stored, [from, to].contains(found.current) {
++        if let found = values(of: pending.storageKey), found.current != found.stored,
++           found.current == from || found.current == to
++        {
 +            // Trio holds a value that is not on disk: back to the previous one, in both.
 +            try? await writePrevious(pending)
 +        }
@@ -1878,16 +1985,14 @@ index 000000000..cfcbb7adc
 +            finish(pending, at: justWritten ? clock() : nil)
 +            return .landed
 +        case from:
-+            undo(pending, keepsRateClock: !justWritten)
-+            return .undone
++            return undo(pending, keepsRateClock: !justWritten) ? .undone : .unknown
 +        default:
-+            // Changed outside the channel since. Nothing to go back to, and the rate clock stays used.
++            // Changed, cleared or removed outside the channel since. Nothing to go back to, and the rate clock stays used.
 +            warning(.remote, "Settings advice: \(pending.storageKey) has another value than the one written")
-+            update {
-+                $0.pendingWrite = nil
++            guard close({
 +                $0.lastChange = nil
 +                $0.mealButtons.lastChange = nil
-+            }
++            }) else { return .unknown }
 +            if let staged = pending.staged {
 +                clearNotification()
 +                post(.refused, header: SettingsAdviceHeader(staged.message), reason: .conflict)
@@ -1896,12 +2001,23 @@ index 000000000..cfcbb7adc
 +        }
 +    }
 +
++    /// Stores the state with `change` and without the record. False, with the record kept for a next try, when that fails.
++    private func close(_ change: (inout SettingsAdviceState) -> Void) -> Bool {
++        var closed = state
++        change(&closed)
++        closed.pendingWrite = nil
++        guard stateStore.save(closed) else {
++            warning(.remote, "Settings advice: the result cannot be stored yet")
++            return false
++        }
++        state = closed
++        return true
++    }
++
 +    /// `date` is the moment the value was read back; nil keeps the stored one of the write.
 +    private func finish(_ pending: SettingsAdvicePendingWrite, at date: Date?) {
-+        update {
-+            $0.pendingWrite = nil
-+            if pending.action == .apply, let date { $0.lastAppliedAt = date.timeIntervalSince1970 }
-+        }
++        if pending.action == .apply, let date { state.lastAppliedAt = date.timeIntervalSince1970 }
++        guard close({ _ in }) else { return }
 +        switch pending.action {
 +        case .apply:
 +            clearNotification()
@@ -1925,8 +2041,9 @@ index 000000000..cfcbb7adc
 +        }
 +    }
 +
-+    private func undo(_ pending: SettingsAdvicePendingWrite, keepsRateClock: Bool) {
-+        update {
++    /// False when the result is to be reported but cannot be stored yet.
++    private func undo(_ pending: SettingsAdvicePendingWrite, keepsRateClock: Bool) -> Bool {
++        let change: (inout SettingsAdviceState) -> Void = {
 +            $0.pendingWrite = nil
 +            $0.anchors[pending.storageKey] = pending.anchor
 +            $0.lastApplied[pending.storageKey] = pending.lastApplied
@@ -1937,11 +2054,17 @@ index 000000000..cfcbb7adc
 +                if let staged = pending.staged { $0.staged = staged }
 +            }
 +        }
++        if keepsRateClock {
++            guard close(change) else { return false }
++        } else {
++            update(change)
++        }
 +        warning(.remote, "Settings advice: \(pending.storageKey) was not stored, the previous value holds")
 +        if keepsRateClock, let staged = pending.staged {
 +            clearNotification()
 +            post(.refused, header: SettingsAdviceHeader(staged.message), reason: .conflict)
 +        }
++        return true
 +    }
 +
 +    /// Unless it is about a newer advice.
@@ -1951,21 +2074,19 @@ index 000000000..cfcbb7adc
 +
 +    // MARK: - Values
 +
-+    /// What Trio uses now and what is on disk. Nil when either cannot be read.
-+    private func values(of storageKey: String) -> (current: SettingsAdviceValue, stored: SettingsAdviceValue)? {
-+        let current: SettingsAdviceValue?
-+        let stored: SettingsAdviceValue?
++    /// What Trio uses now and what is on disk; nil in there is a value that was cleared or removed. Nil when it cannot be read.
++    private func values(of storageKey: String) -> (current: SettingsAdviceValue?, stored: SettingsAdviceValue?)? {
 +        if let key = SettingsAdviceMealButtonKey(rawValue: storageKey) {
-+            current = mealButtons?.value(key).map { .scalar($0) }
-+            stored = mealButtons?.storedValue(key).map { .scalar($0) }
-+        } else if let (key, profileName) = SettingsAdviceState.parseStorageKey(storageKey) {
-+            current = access.currentValue(key, profileName: profileName)
-+            stored = access.storedValue(key, profileName: profileName)
-+        } else {
-+            return nil
++            guard let mealButtons, let stored = mealButtons.storedSettings() else { return nil }
++            return (mealButtons.value(key).map { .scalar($0) }, key.value(in: stored).map { .scalar($0) })
 +        }
-+        guard let current, let stored else { return nil }
-+        return (current.normalizedForAdvice, stored.normalizedForAdvice)
++        guard let (key, profileName) = SettingsAdviceState.parseStorageKey(storageKey) else { return nil }
++        if let current = access.currentValue(key, profileName: profileName),
++           let stored = access.storedValue(key, profileName: profileName)
++        {
++            return (current.normalizedForAdvice, stored.normalizedForAdvice)
++        }
++        return access.isGone(key, profileName: profileName) ? (nil, nil) : nil
 +    }
 +
 +    private func writePrevious(_ pending: SettingsAdvicePendingWrite) async throws {
@@ -2014,6 +2135,256 @@ index 000000000..cfcbb7adc
 +        guard mealButtons.storedValue(key) != to.normalizedForAdvice else { return }
 +        mealButtons.writeSettings(key.setting(from, in: mealButtons.settings()))
 +        throw SettingsAdviceError.notStored
++    }
++}
+diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceLiveWriteTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceLiveWriteTests.swift
+new file mode 100644
+index 000000000..9b40ee0c3
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/SettingsAdviceLiveWriteTests.swift
+@@ -0,0 +1,244 @@
++import Foundation
++import LoopKit
++import MockKit
++import Swinject
++import Testing
++@testable import Trio
++
++/// One setting of the channel, with a step toward more and one toward less insulin.
++struct AdviceTestSetting: Sendable, CustomTestStringConvertible {
++    let key: String
++    let start: String
++    /// Nil: the channel never allows more insulin for it.
++    let more: String?
++    let less: String
++
++    var testDescription: String { key }
++    var button: SettingsAdviceMealButtonKey? { SettingsAdviceMealButtonKey(rawValue: key) }
++    var setting: SettingsAdviceKey? { SettingsAdviceKey(rawValue: key) }
++
++    static let all: [AdviceTestSetting] = [
++        .init(key: "autosens_max", start: "1.2", more: "1.3", less: "1.1"),
++        .init(key: "autosens_min", start: "0.8", more: "0.85", less: "0.75"),
++        .init(key: "adjustmentFactor", start: "0.8", more: "0.85", less: "0.75"),
++        .init(key: "adjustmentFactorSigmoid", start: "0.5", more: "0.55", less: "0.45"),
++        .init(key: "insulinPeakTime", start: "75", more: "70", less: "80"),
++        .init(key: "maxSMBBasalMinutes", start: "30", more: "35", less: "25"),
++        .init(key: "maxUAMSMBBasalMinutes", start: "30", more: "35", less: "25"),
++        .init(key: "smb_delivery_ratio", start: "0.5", more: "0.55", less: "0.45"),
++        .init(key: "max_iob", start: "6", more: nil, less: "5"),
++        .init(key: "maxBasal", start: "3", more: "3.5", less: "2.5"),
++        .init(key: "basal", start: "0.85", more: "0.9", less: "0.8"),
++        .init(key: "sens", start: "50", more: "47", less: "53"),
++        .init(key: "carbratio", start: "10", more: "9.5", less: "10.5"),
++        .init(key: "target", start: "105", more: "100", less: "110"),
++        .init(key: "mealButtonSmallBolus", start: "0.4", more: "0.6", less: "0.3"),
++        .init(key: "mealButtonSmallTarget", start: "95", more: "87", less: "99"),
++        .init(key: "mealButtonLargeBolus", start: "0.8", more: "1.2", less: "0.6"),
++        .init(key: "mealButtonLargeTarget", start: "95", more: "87", less: "99")
++    ]
++}
++
++@MainActor extension AdviceDiskWorld {
++    /// Connects a pump the way the app does, so that the channel and the therapy profiles send to it.
++    func connectPump() -> MockPumpManager {
++        let pump = MockPumpManager()
++        pump.state.supportedBolusVolumes = (1 ... 200).map { Double($0) / 20 }
++        var devices = resolver.resolve(DeviceDataManager.self)!
++        devices.pumpManager = pump
++        return pump
++    }
++
++    /// The app keeps the pump for its next start; a test must not.
++    func removePump(_ pump: MockPumpManager) async throws {
++        let devices = try #require(resolver.resolve(DeviceDataManager.self) as? BaseDeviceDataManager)
++        await devices.pumpManagerWantsDeletion(pump)
++        pump.pumpManagerDelegate = nil
++        #expect(devices.pumpManager == nil)
++        #expect(devices.rawPumpManager == nil, "Nothing is left for the other tests")
++    }
++
++    /// `value` in the form of the message and of Trio. Only the first block of the basal rates changes.
++    private func schedule(_ key: SettingsAdviceKey, _ value: String) -> [[NSDecimalNumber]] {
++        let number = TestAdviceSender.number(value)
++        switch key {
++        case .basal: return [[0, number], [21600, 1]]
++        case .target: return [[0, number, number]]
++        default: return [[0, number]]
++        }
++    }
++
++    func send(_ setting: AdviceTestSetting, from: String, to: String) async throws {
++        clock.now += 30
++        var change: [String: Any] = ["key": setting.key]
++        if let key = setting.setting, key.kind == .schedule {
++            change.merge([
++                "kind": "schedule", "profile": "default", "units": "mg/dL",
++                "from": schedule(key, from), "to": schedule(key, to)
++            ]) { $1 }
++        } else {
++            change.merge([
++                "kind": setting.setting?.kind.rawValue ?? "mealButton",
++                "from": TestAdviceSender.number(from), "to": TestAdviceSender.number(to)
++            ]) { $1 }
++        }
++        var fields = sender.fields(
++            issuedAt: clock.now.timeIntervalSince1970,
++            fingerprint: LiveSettingsAdviceAccess(resolver: resolver).settingsFingerprints().first ?? "",
++            change: change
++        )
++        fields["schemaVersion"] = setting.button == nil ? 1 : 2
++        await service.handlePush(adviceData: try sender.seal(fields))
++    }
++
++    /// Trio and its file both hold `value`.
++    func holds(_ setting: AdviceTestSetting, _ value: String) -> Bool {
++        if let key = setting.button {
++            let access = LiveSettingsAdviceMealButtonAccess(resolver: resolver)
++            return [access.value(key), access.storedValue(key)].allSatisfy { $0 == MealButtonFixture.decimal(value) }
++        }
++        guard let key = setting.setting else { return false }
++        let expected: SettingsAdviceValue = key.kind == .schedule
++            ? .schedule(schedule(key, value).map {
++                SettingsAdviceBlock(seconds: $0[0].intValue, values: $0.dropFirst().map(\.decimalValue))
++            })
++            : .scalar(MealButtonFixture.decimal(value))
++        let access = LiveSettingsAdviceAccess(resolver: resolver)
++        return [
++            access.currentValue(key, profileName: "Default"), access.storedValue(key, profileName: "Default")
++        ].allSatisfy { $0?.normalizedForAdvice == expected.normalizedForAdvice }
++    }
++}
++
++/// Every setting of the channel through the app's own settings paths, with a pump that answers as a real one does: later,
++/// and on a queue of its own choice. Nothing between the channel and the settings is replaced.
++@Suite("Settings advice: every setting on the live paths", .serialized) @MainActor struct SettingsAdviceLiveWriteTests {
++    private final class Watcher: PumpSettingsObserver, @unchecked Sendable {
++        private let lock = NSLock()
++        private var values: [Decimal] = []
++        func pumpSettingsDidChange(_ pumpSettings: PumpSettings) { lock.withLock { values.append(pumpSettings.maxBasal) } }
++        var seen: [Decimal] { lock.withLock { values } }
++    }
++
++    /// The first world, with a target without a range, which the channel can express.
++    private func world(_ setting: AdviceTestSetting) async throws -> AdviceDiskWorld {
++        let first = try await AdviceDiskWorld()
++        let files = InMemoryFileStorage()
++        let profile = TherapyProfileFixtures.profile("Default", target: [(0, 105, 105)])
++        files.save(profile.bgTargets, as: OpenAPS.Settings.bgTargets)
++        let world = try await AdviceDiskWorld(
++            .init(files: first.image.files.merging(files.files) { $1 }, state: first.image.state, posted: []),
++            of: first
++        )
++        #expect(world.holds(setting, setting.start), "The test starts from the value it expects")
++        return world
++    }
++
++    private func with(
++        _ setting: AdviceTestSetting,
++        _ body: (AdviceDiskWorld, MockPumpManager) async throws -> Void
++    ) async throws {
++        let world = try await world(setting)
++        let pump = world.connectPump()
++        do {
++            try await body(world, pump)
++        } catch {
++            try await world.removePump(pump)
++            throw error
++        }
++        try await world.removePump(pump)
++    }
++
++    private func apply(_ setting: AdviceTestSetting, _ value: String, in world: AdviceDiskWorld) async throws {
++        try await world.send(setting, from: setting.start, to: value)
++        #expect(
++            world.notes.results == ["staged"],
++            "\(setting.key) \(value): \(String(describing: world.notes.notes.last?.reason))"
++        )
++        try await world.service.apply()
++        #expect(world.notes.results == ["staged", "applied"])
++        #expect(world.holds(setting, value), "\(setting.key) \(value)")
++    }
++
++    @Test("The list has every setting the channel can write") func complete() {
++        #expect(
++            AdviceTestSetting.all.map(\.key).sorted()
++                == (SettingsAdviceKey.allCases.map(\.rawValue) + SettingsAdviceMealButtonKey.allCases.map(\.rawValue)).sorted()
++        )
++    }
++
++    @Test(
++        "Apply and Back to previous",
++        arguments: AdviceTestSetting.all
++    ) func applyAndBack(setting: AdviceTestSetting) async throws {
++        try await with(setting) { world, pump in
++            let access = LiveSettingsAdviceAccess(resolver: world.resolver)
++            let fingerprints = access.settingsFingerprints()
++            let watcher = Watcher()
++            let broadcaster = try #require(world.resolver.resolve(Broadcaster.self))
++            broadcaster.register(PumpSettingsObserver.self, observer: watcher)
++            defer { broadcaster.unregister(PumpSettingsObserver.self, observer: watcher) }
++            let value = setting.more ?? setting.less
++
++            try await apply(setting, value, in: world)
++            if setting.key == "basal" {
++                #expect(pump.state.basalRateSchedule?.items.map(\.value) == [0.9, 1])
++            }
++            if setting.button == nil {
++                try await world.service.backToPrevious()
++            } else {
++                try await world.service.mealButtonBackToPrevious()
++            }
++            #expect(world.notes.results == ["staged", "applied", "reverted"])
++            #expect(world.holds(setting, setting.start))
++            #expect(access.settingsFingerprints() == fingerprints)
++            if setting.key == "basal" {
++                #expect(pump.state.basalRateSchedule?.items.map(\.value) == [0.85, 1])
++            }
++            // The rest of the app is told, as after a change on the settings screen.
++            let expected = setting.key == "maxBasal" ? [value, setting.start].map(MealButtonFixture.decimal) : []
++            for _ in 0 ..< 100 where watcher.seen.count < expected.count { try await Task.sleep(for: .milliseconds(20)) }
++            #expect(watcher.seen == expected)
++        }
++    }
++
++    @Test(
++        "Unpairing takes more insulin back at once",
++        arguments: AdviceTestSetting.all.filter { $0.more != nil }
++    ) func unpairAtOnce(setting: AdviceTestSetting) async throws {
++        try await with(setting) { world, _ in
++            try await apply(setting, try #require(setting.more), in: world)
++            await world.service.unpair()
++            if setting.key == "insulinPeakTime" {
++                // A peak always waits for Apply.
++                #expect(world.notes.results == ["staged", "applied"])
++                let restore = try #require(world.service.state.pendingRestores.first)
++                try await world.service.applyRestore(id: restore.id)
++            }
++            #expect(world.notes.results == ["staged", "applied", "reverted"])
++            #expect(world.service.state.pendingRestores.isEmpty && world.service.state.mealButtons.pendingRestores.isEmpty)
++            #expect(world.holds(setting, setting.start))
++        }
++    }
++
++    @Test(
++        "Unpairing after less insulin waits for Apply",
++        arguments: AdviceTestSetting.all
++    ) func unpairAfterApply(setting: AdviceTestSetting) async throws {
++        try await with(setting) { world, _ in
++            try await apply(setting, setting.less, in: world)
++            await world.service.unpair()
++            #expect(world.notes.results == ["staged", "applied"])
++            #expect(world.holds(setting, setting.less))
++            if let restore = world.service.state.mealButtons.pendingRestores.first {
++                try await world.service.applyMealButtonRestore(id: restore.id)
++            } else {
++                let restore = try #require(world.service.state.pendingRestores.first)
++                try await world.service.applyRestore(id: restore.id)
++            }
++            #expect(world.notes.results == ["staged", "applied", "reverted"])
++            #expect(world.service.state.pendingRestores.isEmpty && world.service.state.mealButtons.pendingRestores.isEmpty)
++            #expect(world.holds(setting, setting.start))
++        }
 +    }
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift
@@ -3416,10 +3787,10 @@ index 000000000..4cbceb296
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
 new file mode 100644
-index 000000000..e2a60aad8
+index 000000000..25644c0a3
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,335 @@
 +import Foundation
 +import SwiftUI
 +import Testing
@@ -3504,6 +3875,84 @@ index 000000000..e2a60aad8
 +        #expect(next.notes.results == ["refused"])
 +    }
 +
++    /// Not `refresh`: only the write is looked at.
++    private func settle(_ world: AdviceDiskWorld) async throws { try await world.service.serially {} }
++
++    @Test("A verdict that cannot be stored yet is given later, once", arguments: AdviceTestKind.allCases, [
++        true,
++        false
++    ]) func verdictNotStored(kind: AdviceTestKind, byHand: Bool) async throws {
++        let (world, image) = try await stopped(kind)
++        let next = try await AdviceDiskWorld(image, of: world)
++        if byHand { try next.setByHand(kind, kind.byHand) }
++        try next.setStateWritable(false)
++        try await settle(next)
++        #expect(next.service.state.pendingWrite != nil)
++        #expect(next.notes.notes.isEmpty)
++        try next.setStateWritable(true)
++        try await settle(next)
++        try await settle(next)
++        #expect(next.service.state.pendingWrite == nil)
++        #expect(next.notes.results == ["refused"])
++        #expect(next.service.state.lastAppliedAt != nil)
++    }
++
++    @Test("A target that was cleared by hand is settled, and the channel goes on") func clearedTarget() async throws {
++        let key = "mealButtonSmallTarget"
++        let world = try await AdviceDiskWorld()
++        try await world.push(.mealButton, key, "95", "87")
++        world.files.aroundSave = { name in
++            if name == OpenAPS.Trio.settings { try? world.setStateWritable(false) }
++        }
++        try await world.service.apply()
++        world.files.aroundSave = nil
++        try world.setStateWritable(true)
++        world.resolver.resolve(SettingsManager.self)!.settings.mealButtonSmallTarget = nil
++        let next = try await world.restarted()
++        #expect(next.value(key) == nil)
++        #expect(next.service.state.pendingWrite == nil)
++        #expect(next.service.state.lastAppliedAt != nil, "The rate clock is used")
++        #expect(next.service.revertibleMealButtonChange == nil)
++        #expect(next.notes.results == ["refused"])
++        next.clock.now += 7 * 86400
++        try await next.push(.mealButton, "mealButtonLargeBolus", "0.8", "1.2")
++        try await next.service.apply()
++        #expect(next.notes.results == ["refused", "staged", "applied"])
++    }
++
++    @Test("A peak that the insulin curve no longer has is settled") func peakGone() async throws {
++        let world = try await AdviceDiskWorld()
++        var state = SettingsAdviceState()
++        state.lastAppliedAt = 1_800_000_000
++        state.pendingWrite = SettingsAdvicePendingWrite(
++            .apply, storageKey: "insulinPeakTime", from: .scalar(75), to: .scalar(80), state: state
++        )
++        world.service.update { $0 = state }
++        world.resolver.resolve(SettingsManager.self)!.preferences.curve = .bilinear
++        let preferences = world.files.base.files[OpenAPS.Settings.preferences]
++        world.files.remove(OpenAPS.Settings.preferences)
++        try await settle(world)
++        #expect(world.service.state.pendingWrite != nil, "Unreadable is not gone")
++        world.files.save(String(decoding: try #require(preferences), as: UTF8.self), as: OpenAPS.Settings.preferences)
++        try await settle(world)
++        #expect(world.service.state.pendingWrite == nil)
++        #expect(world.service.state.lastAppliedAt == 1_800_000_000)
++    }
++
++    @Test("A schedule of a profile that was removed is settled, but not before the profiles are read") func profileGone() async throws {
++        let world = try await AdviceDiskWorld(loaded: false)
++        world.service.update {
++            $0.pendingWrite = SettingsAdvicePendingWrite(
++                .apply, storageKey: "sens@Removed", from: .scalar(50), to: .scalar(47), state: $0
++            )
++        }
++        try await settle(world)
++        #expect(world.service.state.pendingWrite != nil)
++        await world.resolver.resolve(TherapyProfileManager.self)!.loadProfiles()
++        try await settle(world)
++        #expect(world.service.state.pendingWrite == nil)
++    }
++
 +    @Test("A max basal that cannot be stored is put back on the pump") func maxBasal() async throws {
 +        var synced: [Decimal] = []
 +        let previous = PumpSettings(insulinActionCurve: 10, maxBolus: 5, maxBasal: 3)
@@ -3529,7 +3978,10 @@ index 000000000..e2a60aad8
 +            encoding: .utf8
 +        )
 +        let start = try #require(app.range(of: "completeInterruptedSwitch()"))
-+        #expect(app[start.upperBound...].prefix(250).contains("\n                    _ = resolver.resolve(SettingsAdviceService.self)\n"))
++        #expect(
++            app[start.upperBound...].prefix(250)
++                .contains("\n                    _ = resolver.resolve(SettingsAdviceService.self)\n")
++        )
 +
 +        let world = try await AdviceDiskWorld()
 +        let store = FileSettingsAdviceStateStore()
@@ -3674,12 +4126,178 @@ index 000000000..e2a60aad8
 +        #expect(world.service.state.lastApplied[key] == .scalar(87))
 +    }
 +}
+diff --git a/TrioTests/SettingsAdviceTests/SettingsAdvicePumpTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdvicePumpTests.swift
+new file mode 100644
+index 000000000..248858c09
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/SettingsAdvicePumpTests.swift
+@@ -0,0 +1,160 @@
++import Foundation
++import MockKit
++import Testing
++@testable import Trio
++
++private typealias Texts = SettingsAdviceMealButtonText
++
++/// What the pump answers, one answer per command; the last one repeats.
++final class AdviceTestPump: @unchecked Sendable {
++    enum Answer { case accepts, refuses, confirms(Decimal) }
++    struct Refusal: LocalizedError { var errorDescription: String? { "pump error 42" } }
++
++    var answers: [Answer] = [.accepts]
++    private(set) var sent: [Decimal] = []
++    /// What the pump holds after the last command.
++    private(set) var limit: Decimal = 3
++    private(set) var firstRate: Decimal = 0
++
++    private func answer(_ value: Decimal) throws -> Decimal {
++        sent.append(value)
++        switch answers.count > 1 ? answers.removeFirst() : answers[0] {
++        case .accepts: return value
++        case .refuses: throw Refusal()
++        case let .confirms(other): return other
++        }
++    }
++
++    func sendMaxBasal(_ value: Decimal) throws -> PumpSettings {
++        limit = try answer(value)
++        return PumpSettings(insulinActionCurve: 10, maxBolus: 5, maxBasal: limit)
++    }
++
++    func sendBasal(_ entries: [BasalProfileEntry]) throws {
++        firstRate = try answer(entries[0].rate)
++    }
++}
++
++/// A pump that does not do what it is asked: the user is told what holds where, and the note keeps its reason.
++@Suite("Settings advice: the pump refuses", .serialized) @MainActor struct SettingsAdvicePumpTests {
++    private static let maxBasal = AdviceTestSetting(key: "maxBasal", start: "3", more: "3.5", less: "2.5")
++    private static let basal = AdviceTestSetting(key: "basal", start: "0.85", more: "0.9", less: "0.8")
++
++    /// Stages an increase of `setting`, with the pump's `answers` from then on.
++    private func staged(
++        _ setting: AdviceTestSetting,
++        _ answers: [AdviceTestPump.Answer]
++    ) async throws -> (AdviceDiskWorld, AdviceTestPump, MockPumpManager) {
++        let pump = AdviceTestPump()
++        let world = try await AdviceDiskWorld(pump: pump)
++        let connected = world.connectPump()
++        pump.answers = answers
++        try await world.send(setting, from: setting.start, to: try #require(setting.more))
++        #expect(world.notes.results == ["staged"])
++        return (world, pump, connected)
++    }
++
++    private func applyOnScreen(_ world: AdviceDiskWorld, shows text: String) async throws {
++        let screen = try TestScreen(world.screen)
++        defer { screen.close() }
++        #expect(try await screen.tap(Texts.apply()))
++        #expect(try await screen.shows(text))
++    }
++
++    @Test("A refusal shows as one", arguments: [maxBasal, basal]) func refused(setting: AdviceTestSetting) async throws {
++        let (world, pump, connected) = try await staged(setting, [.refuses])
++        try await applyOnScreen(world, shows: Texts.pumpRefused())
++        #expect(pump.sent.count == 1)
++        #expect(world.holds(setting, setting.start))
++        #expect(world.notes.results == ["staged", "refused"])
++        #expect(world.notes.notes.last?.reason == .conflict, "The value of the contract")
++        #expect(world.service.state.staged == nil)
++        #expect(world.service.state.lastAppliedAt == nil)
++        try await world.removePump(connected)
++    }
++
++    @Test("A refusal shows as one when going back too", arguments: [maxBasal, basal]) func refusedBack(
++        setting: AdviceTestSetting
++    ) async throws {
++        let (world, _, connected) = try await staged(setting, [.accepts, .refuses])
++        try await world.service.apply()
++        await #expect(throws: SettingsAdviceError.pump(.refused, .conflict)) { try await world.service.backToPrevious() }
++        #expect(world.holds(setting, try #require(setting.more)))
++        #expect(world.service.revertibleChange != nil, "It can be tried again")
++        try await world.removePump(connected)
++    }
++
++    @Test("Without a pump that is what the user reads", arguments: [maxBasal, basal]) func noPump(
++        setting: AdviceTestSetting
++    ) async throws {
++        let world = try await AdviceDiskWorld()
++        try await world.send(setting, from: setting.start, to: try #require(setting.more))
++        try await applyOnScreen(world, shows: Texts.pumpNotConnected())
++        #expect(world.holds(setting, setting.start))
++        #expect(world.notes.notes.last?.reason == .conflict)
++    }
++
++    @Test("Trio cannot store the new limit and the pump does not go back") func stuckLimit() async throws {
++        let (world, pump, connected) = try await staged(Self.maxBasal, [.accepts, .refuses])
++        world.files.base.failingWrites = [OpenAPS.Settings.settings]
++        try await applyOnScreen(world, shows: Texts.pumpMayHoldNewLimit())
++        #expect(pump.sent == [MealButtonFixture.decimal("3.5"), 3])
++        #expect(pump.limit == MealButtonFixture.decimal("3.5"))
++        #expect(world.holds(Self.maxBasal, "3"))
++        #expect(world.notes.results == ["staged"], "The advice was not judged and keeps waiting")
++        #expect(world.service.state.staged != nil)
++        #expect(world.service.state.lastAppliedAt == nil)
++        // Later it works.
++        world.files.base.failingWrites = []
++        pump.answers = [.accepts]
++        try await world.service.apply()
++        #expect(world.holds(Self.maxBasal, "3.5"))
++        #expect(world.notes.results == ["staged", "applied"])
++        try await world.removePump(connected)
++    }
++
++    @Test("Trio cannot store the new limit and the pump goes back: nothing has changed") func storeFails() async throws {
++        let (world, pump, connected) = try await staged(Self.maxBasal, [.accepts])
++        world.files.base.failingWrites = [OpenAPS.Settings.settings]
++        await #expect(throws: SettingsAdviceError.notStored) { try await world.service.apply() }
++        #expect(pump.limit == 3)
++        #expect(world.notes.results == ["staged"])
++        try await world.removePump(connected)
++    }
++
++    @Test("The pump confirms another limit", arguments: [true, false]) func otherLimit(goesBack: Bool) async throws {
++        let (world, pump, connected) = try await staged(Self.maxBasal, [.confirms(4), goesBack ? .accepts : .confirms(4)])
++        await #expect(
++            throws: goesBack ? SettingsAdviceError.refused(.outOfBounds) : .pump(.mayHoldNewLimit, .outOfBounds)
++        ) { try await world.service.apply() }
++        #expect(pump.limit == (goesBack ? 3 : 4))
++        #expect(world.holds(Self.maxBasal, "3"))
++        #expect(world.notes.results == ["staged", "refused"])
++        #expect(world.notes.notes.last?.reason == .outOfBounds)
++        try await world.removePump(connected)
++    }
++
++    @Test("Trio cannot store the new basal rates and the pump does not go back") func stuckRates() async throws {
++        let (world, pump, connected) = try await staged(Self.basal, [.accepts, .refuses])
++        world.files.base.failingWrites = [OpenAPS.Settings.basalProfile]
++        try await applyOnScreen(world, shows: Texts.pumpMayHoldNewRates())
++        #expect(pump.firstRate == MealButtonFixture.decimal("0.9"))
++        #expect(world.holds(Self.basal, "0.85"))
++        #expect(world.notes.results == ["staged", "refused"])
++        #expect(world.notes.notes.last?.reason == .conflict)
++        try await world.removePump(connected)
++    }
++
++    @Test("Every pump problem of the therapy profiles has its own text") func problems() {
++        let problems: [(TherapyProfileError, SettingsAdvicePumpProblem?)] = [
++            (.noPump, .notConnected), (.pumpSuspended, .suspended), (.pumpSyncFailed(""), .refused),
++            (.pumpRestoreFailed(pumpProfile: "", liveProfile: ""), .mayHoldNewRates), (.storageFailed, nil), (.conflict(""), nil)
++        ]
++        for (error, problem) in problems { #expect(SettingsAdvicePumpProblem(error) == problem) }
++        let texts = problems.compactMap(\.1).map {
++            SettingsAdviceMealButtonText.message(for: .pump($0, .conflict), isMealButton: false)
++        }
++        #expect(Set(texts).count == 4)
++        #expect(!texts.contains { $0.contains(Texts.conflict()) })
++    }
++}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift
 new file mode 100644
-index 000000000..0ae98b22c
+index 000000000..b85c75b9c
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,840 @@
 +import CoreData
 +import Foundation
 +import LoopKit
@@ -3769,7 +4387,13 @@ index 000000000..0ae98b22c
 +    private final class Box { weak var world: AdviceDiskWorld? }
 +
 +    /// A new installation, or, from an `image` of `other`, the next start of the app after it stopped at that moment.
-+    init(_ image: Image? = nil, of other: AdviceDiskWorld? = nil) async throws {
++    /// `pump` answers in place of a real one. `loaded`: the therapy profiles are read, as at the start of the app.
++    init(
++        _ image: Image? = nil,
++        of other: AdviceDiskWorld? = nil,
++        pump answers: AdviceTestPump? = nil,
++        loaded: Bool = true
++    ) async throws {
 +        sender = other?.sender ?? TestAdviceSender()
 +        clock = TestClock(other?.clock.now ?? Date(timeIntervalSince1970: 1_800_000_000))
 +        files = AdviceTestFiles(image?.files ?? Self.firstFiles())
@@ -3796,16 +4420,31 @@ index 000000000..0ae98b22c
 +                container.register(FileStorage.self) { _ in files }
 +                container.register(UnlockManager.self) { _ in unlock }
 +                container.register(APSManager.self) { _ in aps }
++                if let answers {
++                    container.register(TherapyProfileManager.self) { resolver in
++                        BaseTherapyProfileManager(
++                            resolver: resolver,
++                            syncBasalSchedule: { try answers.sendBasal($0) },
++                            pumpSuspended: { false },
++                            recompute: {}
++                        )
++                    }.inObjectScope(.container)
++                }
 +                container.register(SettingsAdviceService.self) { _ in MainActor.assumeIsolated { box.world!.service } }
 +            }
 +        ])
 +        box.world = self
-+        await resolver.resolve(TherapyProfileManager.self)!.loadProfiles()
++        if loaded { await resolver.resolve(TherapyProfileManager.self)!.loadProfiles() }
 +        let pump = MockPumpManager()
 +        pump.state.supportedBolusVolumes = (1 ... 200).map { Double($0) / 20 }
 +        aps.pumpManager = pump
 +        service = SettingsAdviceService(
-+            access: LiveSettingsAdviceAccess(resolver: resolver),
++            access: LiveSettingsAdviceAccess(
++                resolver: resolver,
++                sendMaxBasal: answers.map { pump -> (Decimal) async throws -> PumpSettings in
++                    { try pump.sendMaxBasal($0) }
++                }
++            ),
 +            mealButtons: LiveSettingsAdviceMealButtonAccess(resolver: resolver),
 +            keyStore: InMemorySettingsAdviceKeyStore(sender.keys),
 +            stateStore: FileSettingsAdviceStateStore(directory: directory),
@@ -4238,11 +4877,41 @@ index 000000000..0ae98b22c
 +        }
 +        try await world.service.apply()
 +        world.files.aroundSave = nil
++        #expect(world.notes.results == ["staged"], "Not reported before it is sure to be reported once")
++        await world.service.refresh()
++        #expect(world.notes.results == ["staged"], "Still full")
 +        try world.setStateWritable(true)
-+        #expect(world.notes.results == ["staged", "applied"])
++        // The app stops here, or goes on.
 +        let next = try await world.restarted()
 +        #expect(next.value(kind.key) == decimal(kind.new))
++        #expect(next.notes.results == ["applied"])
 +        try await expectConsistent(next, kind, "\(kind)")
++        await world.service.refresh()
++        await world.service.refresh()
++        #expect(world.notes.results == ["staged", "applied"])
++        #expect(world.notes.notes.last?.createdAt == world.service.state.lastAppliedAt.map(Date.init(timeIntervalSince1970:)))
++        #expect(world.canGoBack(kind))
++    }
++
++    @Test(
++        "After that full disk and a change by hand, an advice has one verdict",
++        arguments: AdviceTestKind.allCases, [true, false]
++    ) func oneVerdict(kind: AdviceTestKind, reported: Bool) async throws {
++        let world = try await AdviceDiskWorld()
++        try await world.push(kind, kind.key, kind.old, kind.new)
++        world.files.aroundSave = { name in
++            if name == kind.file { try? world.setStateWritable(false) }
++        }
++        try await world.service.apply()
++        world.files.aroundSave = nil
++        try world.setStateWritable(true)
++        if reported { await world.service.refresh() }
++        try world.setByHand(kind, kind.byHand)
++        let next = try await world.restarted()
++        #expect(world.notes.results + next.notes.results == ["staged", reported ? "applied" : "refused"])
++        #expect(next.value(kind.key) == decimal(kind.byHand))
++        #expect(next.service.state.pendingWrite == nil)
++        #expect(next.service.state.lastAppliedAt != nil)
 +    }
 +
 +    @Test("Going back that cannot be saved is not reported, and can be tried again", arguments: AdviceTestKind.allCases, [

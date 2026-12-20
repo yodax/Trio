@@ -361,10 +361,10 @@ index 000000000..fc77f86c1
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
 new file mode 100644
-index 000000000..99a6ee62b
+index 000000000..381b465b7
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,437 @@
 +import Foundation
 +import LoopKit
 +import Swinject
@@ -381,8 +381,11 @@ index 000000000..99a6ee62b
 +    @Injected() private var keychain: Keychain!
 +
 +    private let pumpQueue = DispatchQueue(label: "LiveSettingsAdviceAccess.pumpQueue")
++    private let sendMaxBasalOverride: ((Decimal) async throws -> PumpSettings)?
 +
-+    init(resolver: Resolver) {
++    /// Tests pass `sendMaxBasal` in place of a pump that refuses or confirms something else.
++    init(resolver: Resolver, sendMaxBasal: ((Decimal) async throws -> PumpSettings)? = nil) {
++        sendMaxBasalOverride = sendMaxBasal
 +        injectServices(resolver)
 +    }
 +
@@ -436,6 +439,23 @@ index 000000000..99a6ee62b
 +            // The active profile is read from its files on every call, with Trio's defaults for a file that cannot be read.
 +            guard profileName != activeProfileName || isScheduleReadable(key) else { return nil }
 +            return currentValue(key, profileName: profileName)
++        }
++    }
++
++    func isGone(_ key: SettingsAdviceKey, profileName: String?) -> Bool {
++        switch key.kind {
++        case .preference:
++            // The bilinear curve has no peak.
++            return storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self) != nil
++                && storedValue(key, profileName: nil) == nil && currentValue(key, profileName: nil) == nil
++        case .pump:
++            return false
++        case .schedule:
++            // Before the profiles are loaded, not even Default is found.
++            guard let profileName, therapyProfileManager.profile(named: TrioTherapyProfile.defaultStoreKey) != nil else {
++                return false
++            }
++            return therapyProfileManager.profile(named: profileName) == nil
 +        }
 +    }
 +
@@ -560,11 +580,16 @@ index 000000000..99a6ee62b
 +                  let compact = Self.compactProfile(profile, replacing: key, with: value, units: units)
 +            else { throw SettingsAdviceError.refused(.conflict) }
 +            let updated = try compact.therapyProfile(named: profile.name, original: profile)
-+            try await therapyProfileManager.save(
-+                updated,
-+                originalName: profile.name,
-+                baseFingerprint: profile.fingerprint(units: .mgdL)
-+            )
++            do {
++                try await therapyProfileManager.save(
++                    updated,
++                    originalName: profile.name,
++                    baseFingerprint: profile.fingerprint(units: .mgdL)
++                )
++            } catch let error as TherapyProfileError {
++                guard let problem = SettingsAdvicePumpProblem(error) else { throw error }
++                throw SettingsAdviceError.pump(problem, .conflict)
++            }
 +        case .pump:
 +            guard case let .scalar(maxBasal) = value else { throw SettingsAdviceError.refused(.conflict) }
 +            try await writeMaxBasal(maxBasal)
@@ -577,12 +602,13 @@ index 000000000..99a6ee62b
 +        guard therapyProfileManager.activationProblems(maxBasal: maxBasal)[activeProfileName] == nil else {
 +            throw SettingsAdviceError.refused(.outOfBounds)
 +        }
-+        guard let pump = deviceDataManager.pumpManager else { throw SettingsAdviceError.refused(.conflict) }
++        guard let pump = deviceDataManager.pumpManager else { throw SettingsAdviceError.pump(.notConnected, .conflict) }
 +        let previous = settingsManager.pumpSettings
 +        try await SettingsAdviceMaxBasalWrite.write(
 +            maxBasal,
 +            previous: previous,
 +            sync: { value in
++                if let sendMaxBasalOverride { return try await sendMaxBasalOverride(value) }
 +                let limits = DeliveryLimits(
 +                    maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(value)),
 +                    maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(previous.maxBolus))
@@ -614,8 +640,11 @@ index 000000000..99a6ee62b
 +                guard stored?.maxBasal.normalizedForAdvice == confirmed.maxBasal.normalizedForAdvice else {
 +                    throw SettingsAdviceError.notStored
 +                }
-+                broadcaster.notify(PumpSettingsObserver.self, on: pumpQueue) {
-+                    $0.pumpSettingsDidChange(confirmed)
++                // The broadcaster stops the app when it is not called on the queue it is given.
++                pumpQueue.async { [broadcaster, pumpQueue] in
++                    broadcaster?.notify(PumpSettingsObserver.self, on: pumpQueue) {
++                        $0.pumpSettingsDidChange(confirmed)
++                    }
 +                }
 +            }
 +        )
@@ -630,12 +659,24 @@ index 000000000..99a6ee62b
 +    }
 +}
 +
-+/// Posts the channel's notes to Nightscout (§8). Never throws into, or delays, the caller.
++extension SettingsAdvicePumpProblem {
++    /// Nil when `error` is not about the pump.
++    init?(_ error: TherapyProfileError) {
++        switch error {
++        case .noPump: self = .notConnected
++        case .pumpSuspended: self = .suspended
++        case .pumpSyncFailed: self = .refused
++        case .pumpRestoreFailed: self = .mayHoldNewRates
++        default: return nil
++        }
++    }
++}
++
 +/// Writing max basal to the pump. Only a max basal the pump confirms as requested is stored. When the pump confirms another
 +/// value, the previous one is put back on the pump and the stored settings are left unchanged, and the result is
-+/// `out_of_bounds`: the channel never keeps a value its rules did not judge. If putting it back fails, the stored (previous)
-+/// value still holds for the loop and the pump enforces its own limit. The same is done when the confirmed value
-+/// cannot be stored.
++/// `out_of_bounds`: the channel never keeps a value its rules did not judge. The same is done when the
++/// confirmed value cannot be stored. If putting it back fails, the stored (previous) value still holds for the loop, the pump
++/// enforces its own limit until Trio sends the stored one again at its next start, and the user is told so.
 +enum SettingsAdviceMaxBasalWrite {
 +    static func write(
 +        _ requested: Decimal,
@@ -643,14 +684,22 @@ index 000000000..99a6ee62b
 +        sync: (Decimal) async throws -> PumpSettings,
 +        store: (PumpSettings) throws -> Void
 +    ) async throws {
-+        let confirmed = try await sync(requested)
++        let confirmed: PumpSettings
++        do {
++            confirmed = try await sync(requested)
++        } catch {
++            warning(.remote, "Settings advice: the pump did not confirm max basal \(requested)", error: error)
++            throw SettingsAdviceError.pump(.refused, .conflict)
++        }
 +        var failure: Error = SettingsAdviceError.refused(.outOfBounds)
++        var refusal: SettingsAdviceRefusal? = .outOfBounds
 +        if same(confirmed.maxBasal, requested) {
 +            do {
 +                try store(confirmed)
 +                return
 +            } catch {
 +                failure = error
++                refusal = nil
 +            }
 +        }
 +        warning(
@@ -664,9 +713,11 @@ index 000000000..99a6ee62b
 +                    .remote,
 +                    "Settings advice: the pump confirmed max basal \(restored.maxBasal) when putting back \(previous.maxBasal)"
 +                )
++                failure = SettingsAdviceError.pump(.mayHoldNewLimit, refusal)
 +            }
 +        } catch {
 +            warning(.remote, "Settings advice: putting back max basal on the pump failed", error: error)
++            failure = SettingsAdviceError.pump(.mayHoldNewLimit, refusal)
 +        }
 +        throw failure
 +    }
@@ -676,6 +727,7 @@ index 000000000..99a6ee62b
 +    }
 +}
 +
++/// Posts the channel's notes to Nightscout (§8). Never throws into, or delays, the caller.
 +final class NightscoutSettingsAdviceNoteSink: SettingsAdviceNoteSink, Injectable {
 +    @Injected() private var keychain: Keychain!
 +    @Injected() private var settingsManager: SettingsManager!
@@ -752,10 +804,10 @@ index 000000000..99a6ee62b
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
 new file mode 100644
-index 000000000..d1b561f6a
+index 000000000..62580cf57
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,246 @@
 +import Foundation
 +
 +/// The live settings the channel reads and writes.
@@ -775,6 +827,9 @@ index 000000000..d1b561f6a
 +    func currentValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue?
 +    /// As `currentValue`, read from disk. Nil when it cannot be read.
 +    func storedValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue?
++    /// The settings can be read, and have no value for `key` any more: the profile was removed or renamed, or the insulin
++    /// curve has no peak.
++    func isGone(_ key: SettingsAdviceKey, profileName: String?) -> Bool
 +    func bounds(_ key: SettingsAdviceKey) -> SettingsAdviceBounds?
 +    func peakContext() -> SettingsAdvicePeakContext
 +    /// The settings fingerprints (§7) of the active profile and the preferences, in mg/dL and in mmol/L.
@@ -2170,10 +2225,10 @@ index 000000000..32fd4fdd9
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..ae94b573b
+index 000000000..e84e73749
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,680 @@
+@@ -0,0 +1,707 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -2256,6 +2311,18 @@ index 000000000..ae94b573b
 +    func clearStaged()
 +}
 +
++/// What went wrong between Trio and the pump. Trio itself still uses the previous value.
++enum SettingsAdvicePumpProblem: Equatable {
++    case notConnected
++    case suspended
++    /// The pump refused the change, or did not confirm it.
++    case refused
++    /// The pump took a new max basal that Trio does not use, and did not go back.
++    case mayHoldNewLimit
++    /// The same for the basal rates.
++    case mayHoldNewRates
++}
++
 +enum SettingsAdviceError: LocalizedError, Equatable {
 +    case invalidCode
 +    case wrongNightscout
@@ -2269,6 +2336,18 @@ index 000000000..ae94b573b
 +    case notStored
 +    /// The phone could not store or read back the change, and could not go back either. Nothing else is written until it can.
 +    case unknownResult
++    /// The refusal is the reason in the note. Nil: no note, the advice keeps waiting.
++    case pump(SettingsAdvicePumpProblem, SettingsAdviceRefusal?)
++
++    /// Not a verdict on the advice: it keeps waiting, or the result is not known yet.
++    var isWithoutVerdict: Bool {
++        switch self {
++        case .notStored,
++             .pump(_, nil),
++             .unknownResult: return true
++        default: return false
++        }
++    }
 +
 +    var errorDescription: String? { SettingsAdviceMealButtonText.message(for: self, isMealButton: false) }
 +}
@@ -2578,7 +2657,7 @@ index 000000000..ae94b573b
 +    @MainActor private func finishApply(_ write: @MainActor() async throws -> Void) async throws {
 +        do {
 +            try await write()
-+        } catch let error as SettingsAdviceError where error == .notStored || error == .unknownResult {
++        } catch let error as SettingsAdviceError where error.isWithoutVerdict {
 +            throw error
 +        } catch {
 +            let reason = Self.refusal(for: error)
@@ -2588,13 +2667,16 @@ index 000000000..ae94b573b
 +            }
 +            update { $0.staged = nil }
 +            notifier?.clearStaged()
++            if let error = error as? SettingsAdviceError, case .pump = error { throw error }
 +            throw SettingsAdviceError.refused(reason)
 +        }
 +    }
 +
 +    static func refusal(for error: Error) -> SettingsAdviceRefusal {
-+        if let adviceError = error as? SettingsAdviceError, case let .refused(reason) = adviceError {
-+            return reason
++        switch error as? SettingsAdviceError {
++        case let .pump(_, reason?),
++             let .refused(reason): return reason
++        default: break
 +        }
 +        switch error as? TherapyProfileError {
 +        case .invalidValues: return .outOfBounds
@@ -3386,7 +3468,7 @@ index 000000000..1a8cb7e3a
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..5fb06285f
+index 000000000..85d4fb370
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 @@ -0,0 +1,548 @@
@@ -3908,7 +3990,7 @@ index 000000000..5fb06285f
 +        struct PumpDown: Error {}
 +        var calls = 0
 +        var stored: [PumpSettings] = []
-+        await #expect(throws: SettingsAdviceError.refused(.outOfBounds)) {
++        await #expect(throws: SettingsAdviceError.pump(.mayHoldNewLimit, .outOfBounds)) {
 +            try await SettingsAdviceMaxBasalWrite.write(
 +                Decimal(string: "3.5")!,
 +                previous: previous,
@@ -3940,10 +4022,10 @@ index 000000000..5fb06285f
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
 new file mode 100644
-index 000000000..43b64fa17
+index 000000000..5e29a8117
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,248 @@
 +import CryptoKit
 +import Foundation
 +@testable import Trio
@@ -4133,6 +4215,8 @@ index 000000000..43b64fa17
 +    func storedValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue? {
 +        currentValue(key, profileName: profileName)
 +    }
++
++    func isGone(_: SettingsAdviceKey, profileName _: String?) -> Bool { false }
 +
 +    func bounds(_ key: SettingsAdviceKey) -> SettingsAdviceBounds? {
 +        switch key {
@@ -6377,10 +6461,10 @@ index 000000000..cdf264f56
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..1411c4a16
+index 000000000..b1b66dade
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,358 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -6619,7 +6703,8 @@ index 000000000..1411c4a16
 +Profile values are written through `TherapyProfileManager.save` with the profile's current fingerprint, the same path as
 +the remote `save_profile` command. Preferences are written through `SettingsManager`, the same path as the settings
 +screens. A write that fails is `refused` (`out_of_bounds` when the profile validator refuses the values, otherwise
-+`conflict`), and nothing is recorded as applied.
++`conflict`), and nothing is recorded as applied. The note has no reason of its own for the pump: a pump that is missing,
++suspended, or refuses max basal or the basal rates is also `conflict`. The phone does say that it was the pump.
 +
 +**Saving.** Apply and Back to previous store in this order, so that no moment leaves a changed setting without its rate
 +clock and previous value:
@@ -6627,17 +6712,29 @@ index 000000000..1411c4a16
 +1. The state as it will be afterwards (rate clock, previous value, anchor, last applied value, no staged advice) plus a
 +   record of the write, `pendingWrite`. The file is synced and read back. If that fails, the setting is not touched.
 +2. The setting, which is then read back **from disk**.
-+3. The state without the record. Only now is the note posted.
++3. The state without the record. Only when that is on disk is the note posted. If that save fails, the record stays and the
++   note waits for the next time the state can be saved. So a record that is found has not been reported, and an advice
++   gets one result.
 +
 +When the setting is not on disk after step 2, the old value is put back in memory as well, the state goes back to what it
 +was, and the advice keeps waiting: the user is told that nothing was stored, without a note. `applied` is never reported
 +for a value that was not read back from disk.
 +
-+A record found at the next start of the app, or before any other action of the channel, is settled from the setting on disk.
-+The new value: finished, with the note if it was not posted before. The previous value: undone, the result is `refused`
-+(`conflict`), and the rate clock stays used, because the value may have been in effect for a moment. Another value: it was
-+changed outside the channel, so it stays and there is nothing to go back to; also `refused` (`conflict`), clock used. While
-+the setting cannot be read, the record waits, and nothing can be applied, taken back or paired.
++A record found at the next start of the app, or before any other action of the channel, is settled from the setting on
++disk. The new value: finished, with the note. The previous value: undone, the result is `refused` (`conflict`), and the
++rate clock stays used, because the value may have been in effect for a moment. Another value: it was changed outside the
++channel, so it stays and there is nothing to go back to; also `refused` (`conflict`), clock used. The same holds when
++the value is gone: a target that was cleared, a profile that was removed or renamed, an insulin curve without a peak.
++While the settings cannot be read, or the therapy profiles are not loaded yet, the record waits, and nothing can be
++applied, taken back or paired.
++
++**When the pump does not go back.** For max basal and the basal rates the pump is asked first, and asked to go back when
++Trio cannot store the value, or (max basal) when the pump confirmed another one. If it does not go back, the pump may
++hold the new value while Trio uses the old one, and the screen says so. A max basal advice that Trio could not store
++keeps waiting, without a note; the other cases are `refused` with the same reasons as above. Trio sends its own max
++basal and max bolus to the pump every time it starts, so closing and opening Trio corrects the limit, if the pump
++accepts it then. Saving the same max basal again in Units and Limits sends nothing. The basal rates are not sent at a
++start; they have to be checked on the pump.
 +
 +A restore at unpairing is read back from disk too. One that cannot be stored waits for Apply.
 +
@@ -6647,10 +6744,14 @@ index 000000000..1411c4a16
 +  part of the app writes at the very same moment can overwrite the advised value, or the other way round. This holds for
 +  every settings screen. The read-back catches it when it happens before the read; after that the value counts as changed
 +  outside the channel.
-+- If the last save (step 3) fails and the app then stops, the next start finishes the write and posts `applied` a second
-+  time, with the same `adviceId`.
++- If the app stops between step 3 and the post, or the upload fails, there is no note.
++- If step 3 fails, and the user changes that setting by hand before the state can be saved, the only result is `refused`
++  (`conflict`), although the value was in effect for a while. The rate clock is used.
++- A pump that never answers keeps the channel busy until the app is started again; that start settles the write. There
++  is no time limit on purpose: the pump may carry out the command after it, and the result would then be wrong.
++- A restore at unpairing that fails on the pump waits for Apply; only the log says what the pump did.
 +- If the app stops between the pump confirming a new max basal and Trio storing it, Trio keeps the previous value, which
-+  the loop uses, while the pump's own limit is the new one until max basal is saved again in Units and Limits.
++  the loop uses, while the pump's own limit is the new one until the next start, when Trio sends its own limit again.
 +  If it stops after Trio stored it but before step 3, and the pump had confirmed a slightly different number, the value
 +  stays and the rate clock is used, but Back to previous is not offered.
 +- A number in a message that `Decimal` cannot hold (the literal `1e400`) makes the whole message unreadable:
@@ -6719,3 +6820,6 @@ index 000000000..1411c4a16
 +- `SettingsAdviceSafetyTests` and `SettingsAdvicePendingWriteTests` (both versions, on the app's own settings manager and a
 +  state file on disk): another advice arriving during Face ID, also through the buttons of the screen; saves that fail; the
 +  app stopping before, between and after the saves.
++- `SettingsAdviceLiveWriteTests`: Apply, Back to previous and the restores at unpairing of every setting, through the app's
++  own settings paths and the pump simulator. `SettingsAdvicePumpTests`: a pump that refuses, confirms another value or does
++  not go back.
