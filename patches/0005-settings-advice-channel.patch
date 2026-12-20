@@ -18,6 +18,19 @@ index a597e09e3..7aea0272b 100644
          do {
              let jsonData = try JSONSerialization.data(withJSONObject: userInfo)
              let encryptedMessage = try JSONDecoder().decode(EncryptedPushMessage.self, from: jsonData)
+diff --git a/Trio/Sources/Application/TrioApp.swift b/Trio/Sources/Application/TrioApp.swift
+index 7c4316638..2c210eb1a 100644
+--- a/Trio/Sources/Application/TrioApp.swift
++++ b/Trio/Sources/Application/TrioApp.swift
+@@ -197,6 +197,8 @@ extension Notification.Name {
+                     // Only load services after successful Core Data initialization
+                     loadServices()
+                     await resolver.resolve(TherapyProfileManager.self)?.completeInterruptedSwitch()
++                    // Settles a write of an advice the app was stopped in. The start does not wait for it.
++                    _ = resolver.resolve(SettingsAdviceService.self)
+ 
+                     // Clear the persistentHistory and the NSManagedObjects that are older than 90 days every time the app starts
+                     cleanupOldData()
 diff --git a/Trio/Sources/Assemblies/ServiceAssembly.swift b/Trio/Sources/Assemblies/ServiceAssembly.swift
 index 2b65eaf00..644de74ea 100644
 --- a/Trio/Sources/Assemblies/ServiceAssembly.swift
@@ -44,23 +57,23 @@ index 7deb45e57..56d05028f 100644
              .safeAreaInset(edge: .bottom, spacing: 0) {
                  bottomControls()
 diff --git a/Trio/Sources/Modules/Settings/View/Subviews/ServicesView.swift b/Trio/Sources/Modules/Settings/View/Subviews/ServicesView.swift
-index 4c595ff8e..acb5f5ab0 100644
+index 4c595ff8e..12560d391 100644
 --- a/Trio/Sources/Modules/Settings/View/Subviews/ServicesView.swift
 +++ b/Trio/Sources/Modules/Settings/View/Subviews/ServicesView.swift
 @@ -27,6 +27,7 @@ struct ServicesView: BaseView {
                      if HKHealthStore.isHealthDataAvailable() {
                          Text("Apple Health").navigationLink(to: .healthkit, from: self)
                      }
-+                    NavigationLink("Settings advice") { SettingsAdviceView(resolver: resolver) }
++                    NavigationLink(SettingsAdviceMealButtonText.title()) { SettingsAdviceView(resolver: resolver) }
                  }
              )
              .listRowBackground(Color.chart)
 diff --git a/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift
 new file mode 100644
-index 000000000..8eadd626d
+index 000000000..fc77f86c1
 --- /dev/null
 +++ b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,285 @@
 +import AVFoundation
 +import SwiftUI
 +import Swinject
@@ -83,70 +96,85 @@ index 000000000..8eadd626d
 +        _service = ObservedObject(wrappedValue: resolver.resolve(SettingsAdviceService.self)!)
 +    }
 +
++    private typealias Texts = SettingsAdviceMealButtonText
++
++    // Every button acts on the value its row shows, not on what waits once Face ID is done: the service refuses it when that
++    // has changed.
 +    var body: some View {
 +        Form {
-+            if let staged = service.state.staged {
-+                Section(header: Text("Waiting for your answer")) {
++            if let message {
++                Section { Text(message).foregroundStyle(.secondary) }
++            }
++
++            if let staged = service.state.staged, !staged.message.isMealButton {
++                Section(header: Text(Texts.waiting())) {
 +                    Text(SettingsAdviceService.summary(of: staged))
-+                    Text("Expires \(Date(timeIntervalSince1970: staged.message.expiresAt).formatted(date: .abbreviated, time: .shortened))")
++                    Text(Texts.expires(
++                        Date(timeIntervalSince1970: staged.message.expiresAt).formatted(date: .abbreviated, time: .shortened)
++                    ))
 +                        .font(.footnote).foregroundStyle(.secondary)
-+                    Button("Apply") { authenticated { try await service.apply() } }
++                    Button(Texts.apply()) { authenticated { try await service.apply(staged) } }
 +                        .disabled(isWorking)
-+                    Button("Reject", role: .destructive) { run { await service.reject() } }
++                    Button(Texts.reject(), role: .destructive) { reject(staged) }
 +                        .disabled(isWorking)
 +                }
 +            }
 +
++            SettingsAdviceMealButtonSections(
++                service: service,
++                isWorking: isWorking,
++                authenticated: authenticated,
++                reject: reject
++            )
++
 +            ForEach(service.state.pendingRestores) { restore in
-+                Section(header: Text("Restore after unpairing")) {
-+                    Text("\(restore.key.rawValue)\(restore.profileName.map { " [\($0)]" } ?? ""): \(restore.from.compactDescription) → \(restore.to.compactDescription)")
-+                    Button("Apply") { authenticated { try await service.applyRestore(id: restore.id) } }
++                Section(header: Text(Texts.restore())) {
++                    Text(
++                        "\(restore.key.rawValue)\(restore.profileName.map { " [\($0)]" } ?? ""): \(restore.from.compactDescription) → \(restore.to.compactDescription)"
++                    )
++                    Button(Texts.apply()) { authenticated { try await service.applyRestore(id: restore.id) } }
 +                        .disabled(isWorking)
-+                    Button("Discard", role: .destructive) { service.discardRestore(id: restore.id) }
++                    Button(Texts.discard(), role: .destructive) { service.discardRestore(id: restore.id) }
 +                        .disabled(isWorking)
 +                }
 +            }
 +
 +            if let change = service.revertibleChange {
 +                Section(
-+                    header: Text("Last applied advice"),
-+                    footer: Text("Restores the value from before the last applied advice. No limits apply to this.")
++                    header: Text(Texts.lastApplied()),
++                    footer: Text(Texts.backToPreviousSetting())
 +                ) {
 +                    Text("\(change.key.rawValue): \(change.previous.compactDescription) → \(change.applied.compactDescription)")
-+                    Button("Back to previous") { authenticated { try await service.backToPrevious() } }
++                    Button(Texts.backToPrevious()) { authenticated { try await service.backToPrevious(change) } }
 +                        .disabled(isWorking)
 +                }
 +            }
 +
 +            if service.isPaired, let sid = service.state.sid {
 +                Section(
-+                    header: Text("Pairing"),
-+                    footer: Text("Advice is applied only after you tap Apply. Unpairing restores the settings this channel changed: toward less insulin at once, toward more insulin only after Apply.")
++                    header: Text(Texts.pairing()),
++                    footer: Text(Texts.pairingDetail())
 +                ) {
-+                    LabeledContent("Pairing id", value: sid)
-+                    Button("Unpair", role: .destructive) { confirmUnpair = true }
++                    LabeledContent(Texts.pairingId(), value: sid)
++                    Button(Texts.unpair(), role: .destructive) { confirmUnpair = true }
 +                        .disabled(isWorking)
 +                }
 +            } else {
 +                Section(
-+                    header: Text("Pair"),
-+                    footer: Text("Scan the pairing code of your Nightscout site. The keys are kept in the Keychain of this phone only.")
++                    header: Text(Texts.pair()),
++                    footer: Text(Texts.pairDetail())
 +                ) {
-+                    Button("Scan pairing code") { isScanning = true }
-+                    TextField("Or paste the pairing link", text: $pastedCode)
++                    Button(Texts.scan()) { isScanning = true }
++                    TextField(Texts.paste(), text: $pastedCode)
 +                        .textInputAutocapitalization(.never)
 +                        .autocorrectionDisabled()
 +                    if !pastedCode.isEmpty {
-+                        Button("Use pasted link") { readCode(pastedCode) }
++                        Button(Texts.usePasted()) { readCode(pastedCode) }
 +                    }
 +                }
 +            }
-+
-+            if let message {
-+                Section { Text(message).foregroundStyle(.secondary) }
-+            }
 +        }
-+        .navigationTitle("Settings advice")
++        .navigationTitle(Texts.title())
 +        .task { await service.refresh() }
 +        .sheet(isPresented: $isScanning) {
 +            SettingsAdviceQRScanner { text in
@@ -156,22 +184,22 @@ index 000000000..8eadd626d
 +            .ignoresSafeArea()
 +        }
 +        .confirmationDialog(
-+            "Pair with this site?",
++            Texts.pairQuestion(),
 +            isPresented: Binding(get: { scannedCode != nil }, set: { if !$0 { scannedCode = nil } }),
 +            titleVisibility: .visible,
 +            presenting: scannedCode
 +        ) { code in
-+            Button("Pair") {
++            Button(Texts.pair()) {
 +                authenticated {
 +                    try await service.pair(with: code)
 +                    pastedCode = ""
 +                }
 +            }
 +        } message: { code in
-+            Text("Pairing id \(code.keys.sid)\nSite \(code.nightscoutURL.host ?? "")")
++            Text("\(Texts.pairingId()) \(code.keys.sid)\n\(Texts.site()) \(code.nightscoutURL.host ?? "")")
 +        }
-+        .confirmationDialog("Unpair?", isPresented: $confirmUnpair, titleVisibility: .visible) {
-+            Button("Unpair", role: .destructive) { authenticated { await service.unpair() } }
++        .confirmationDialog(Texts.unpairQuestion(), isPresented: $confirmUnpair, titleVisibility: .visible) {
++            Button(Texts.unpair(), role: .destructive) { authenticated { await service.unpair() } }
 +        }
 +    }
 +
@@ -183,11 +211,16 @@ index 000000000..8eadd626d
 +        scannedCode = code
 +    }
 +
-+    private func run(_ action: @escaping @MainActor() async -> Void) {
++    private func reject(_ shown: SettingsAdviceStaged) {
 +        Task { @MainActor in
 +            isWorking = true
-+            await action()
-+            isWorking = false
++            defer { isWorking = false }
++            do {
++                try await service.reject(shown)
++                message = nil
++            } catch {
++                message = error.localizedDescription
++            }
 +        }
 +    }
 +
@@ -224,8 +257,8 @@ index 000000000..8eadd626d
 +                HStack(alignment: .top, spacing: 8) {
 +                    Image(systemName: "slider.horizontal.3")
 +                    VStack(alignment: .leading, spacing: 2) {
-+                        Text("Settings advice").font(.subheadline).bold()
-+                        Text(SettingsAdviceService.summary(of: staged)).font(.footnote).multilineTextAlignment(.leading)
++                        Text(service.title(of: staged)).font(.subheadline).bold()
++                        Text(service.text(of: staged)).font(.footnote).multilineTextAlignment(.leading)
 +                    }
 +                    Spacer(minLength: 0)
 +                }
@@ -328,10 +361,10 @@ index 000000000..8eadd626d
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
 new file mode 100644
-index 000000000..33cba248c
+index 000000000..381b465b7
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceAccess.swift
-@@ -0,0 +1,342 @@
+@@ -0,0 +1,437 @@
 +import Foundation
 +import LoopKit
 +import Swinject
@@ -348,8 +381,11 @@ index 000000000..33cba248c
 +    @Injected() private var keychain: Keychain!
 +
 +    private let pumpQueue = DispatchQueue(label: "LiveSettingsAdviceAccess.pumpQueue")
++    private let sendMaxBasalOverride: ((Decimal) async throws -> PumpSettings)?
 +
-+    init(resolver: Resolver) {
++    /// Tests pass `sendMaxBasal` in place of a pump that refuses or confirms something else.
++    init(resolver: Resolver, sendMaxBasal: ((Decimal) async throws -> PumpSettings)? = nil) {
++        sendMaxBasalOverride = sendMaxBasal
 +        injectServices(resolver)
 +    }
 +
@@ -386,6 +422,50 @@ index 000000000..33cba248c
 +        case .schedule:
 +            guard let profileName, let profile = therapyProfileManager.profile(named: profileName) else { return nil }
 +            return Self.scheduleValue(key, of: profile)
++        }
++    }
++
++    func storedValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue? {
++        switch key.kind {
++        case .preference:
++            guard let preferences = storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self) else { return nil }
++            if key == .insulinPeakTime {
++                return Self.peakContext(of: preferences).effectivePeak.map { .scalar($0) }
++            }
++            return key.preferenceKeyPath.map { .scalar(preferences[keyPath: $0]) }
++        case .pump:
++            return storage.retrieve(OpenAPS.Settings.settings, as: PumpSettings.self).map { .scalar($0.maxBasal) }
++        case .schedule:
++            // The active profile is read from its files on every call, with Trio's defaults for a file that cannot be read.
++            guard profileName != activeProfileName || isScheduleReadable(key) else { return nil }
++            return currentValue(key, profileName: profileName)
++        }
++    }
++
++    func isGone(_ key: SettingsAdviceKey, profileName: String?) -> Bool {
++        switch key.kind {
++        case .preference:
++            // The bilinear curve has no peak.
++            return storage.retrieve(OpenAPS.Settings.preferences, as: Preferences.self) != nil
++                && storedValue(key, profileName: nil) == nil && currentValue(key, profileName: nil) == nil
++        case .pump:
++            return false
++        case .schedule:
++            // Before the profiles are loaded, not even Default is found.
++            guard let profileName, therapyProfileManager.profile(named: TrioTherapyProfile.defaultStoreKey) != nil else {
++                return false
++            }
++            return therapyProfileManager.profile(named: profileName) == nil
++        }
++    }
++
++    private func isScheduleReadable(_ key: SettingsAdviceKey) -> Bool {
++        switch key {
++        case .basal: return storage.retrieve(OpenAPS.Settings.basalProfile, as: [BasalProfileEntry].self) != nil
++        case .sens: return storage.retrieve(OpenAPS.Settings.insulinSensitivities, as: InsulinSensitivities.self) != nil
++        case .carbratio: return storage.retrieve(OpenAPS.Settings.carbRatios, as: CarbRatios.self) != nil
++        case .target: return storage.retrieve(OpenAPS.Settings.bgTargets, as: BGTargets.self) != nil
++        default: return false
 +        }
 +    }
 +
@@ -458,9 +538,10 @@ index 000000000..33cba248c
 +        }
 +    }
 +
-+    func peakContext() -> SettingsAdvicePeakContext {
-+        let preferences = settingsManager.preferences
-+        return SettingsAdvicePeakContext(
++    func peakContext() -> SettingsAdvicePeakContext { Self.peakContext(of: settingsManager.preferences) }
++
++    private static func peakContext(of preferences: Preferences) -> SettingsAdvicePeakContext {
++        SettingsAdvicePeakContext(
 +            curve: preferences.curve,
 +            useCustomPeakTime: preferences.useCustomPeakTime,
 +            rawPeakTime: preferences.insulinPeakTime,
@@ -499,11 +580,16 @@ index 000000000..33cba248c
 +                  let compact = Self.compactProfile(profile, replacing: key, with: value, units: units)
 +            else { throw SettingsAdviceError.refused(.conflict) }
 +            let updated = try compact.therapyProfile(named: profile.name, original: profile)
-+            try await therapyProfileManager.save(
-+                updated,
-+                originalName: profile.name,
-+                baseFingerprint: profile.fingerprint(units: .mgdL)
-+            )
++            do {
++                try await therapyProfileManager.save(
++                    updated,
++                    originalName: profile.name,
++                    baseFingerprint: profile.fingerprint(units: .mgdL)
++                )
++            } catch let error as TherapyProfileError {
++                guard let problem = SettingsAdvicePumpProblem(error) else { throw error }
++                throw SettingsAdviceError.pump(problem, .conflict)
++            }
 +        case .pump:
 +            guard case let .scalar(maxBasal) = value else { throw SettingsAdviceError.refused(.conflict) }
 +            try await writeMaxBasal(maxBasal)
@@ -516,12 +602,13 @@ index 000000000..33cba248c
 +        guard therapyProfileManager.activationProblems(maxBasal: maxBasal)[activeProfileName] == nil else {
 +            throw SettingsAdviceError.refused(.outOfBounds)
 +        }
-+        guard let pump = deviceDataManager.pumpManager else { throw SettingsAdviceError.refused(.conflict) }
++        guard let pump = deviceDataManager.pumpManager else { throw SettingsAdviceError.pump(.notConnected, .conflict) }
 +        let previous = settingsManager.pumpSettings
 +        try await SettingsAdviceMaxBasalWrite.write(
 +            maxBasal,
 +            previous: previous,
 +            sync: { value in
++                if let sendMaxBasalOverride { return try await sendMaxBasalOverride(value) }
 +                let limits = DeliveryLimits(
 +                    maximumBasalRate: LoopQuantity(unit: .internationalUnitsPerHour, doubleValue: Double(value)),
 +                    maximumBolus: LoopQuantity(unit: .internationalUnit, doubleValue: Double(previous.maxBolus))
@@ -549,13 +636,19 @@ index 000000000..33cba248c
 +            },
 +            store: { confirmed in
 +                storage.save(confirmed, as: OpenAPS.Settings.settings)
-+                broadcaster.notify(PumpSettingsObserver.self, on: pumpQueue) {
-+                    $0.pumpSettingsDidChange(confirmed)
++                let stored = storage.retrieve(OpenAPS.Settings.settings, as: PumpSettings.self)
++                guard stored?.maxBasal.normalizedForAdvice == confirmed.maxBasal.normalizedForAdvice else {
++                    throw SettingsAdviceError.notStored
++                }
++                // The broadcaster stops the app when it is not called on the queue it is given.
++                pumpQueue.async { [broadcaster, pumpQueue] in
++                    broadcaster?.notify(PumpSettingsObserver.self, on: pumpQueue) {
++                        $0.pumpSettingsDidChange(confirmed)
++                    }
 +                }
 +            }
 +        )
 +    }
-+
 +}
 +
 +extension SettingsAdvicePeakContext {
@@ -566,33 +659,67 @@ index 000000000..33cba248c
 +    }
 +}
 +
-+/// Posts the channel's notes to Nightscout (§8). Never throws into, or delays, the caller.
++extension SettingsAdvicePumpProblem {
++    /// Nil when `error` is not about the pump.
++    init?(_ error: TherapyProfileError) {
++        switch error {
++        case .noPump: self = .notConnected
++        case .pumpSuspended: self = .suspended
++        case .pumpSyncFailed: self = .refused
++        case .pumpRestoreFailed: self = .mayHoldNewRates
++        default: return nil
++        }
++    }
++}
++
 +/// Writing max basal to the pump. Only a max basal the pump confirms as requested is stored. When the pump confirms another
 +/// value, the previous one is put back on the pump and the stored settings are left unchanged, and the result is
-+/// `out_of_bounds`: the channel never keeps a value its rules did not judge. If putting it back fails, the stored (previous)
-+/// value still holds for the loop and the pump enforces its own limit.
++/// `out_of_bounds`: the channel never keeps a value its rules did not judge. The same is done when the
++/// confirmed value cannot be stored. If putting it back fails, the stored (previous) value still holds for the loop, the pump
++/// enforces its own limit until Trio sends the stored one again at its next start, and the user is told so.
 +enum SettingsAdviceMaxBasalWrite {
 +    static func write(
 +        _ requested: Decimal,
 +        previous: PumpSettings,
 +        sync: (Decimal) async throws -> PumpSettings,
-+        store: (PumpSettings) -> Void
++        store: (PumpSettings) throws -> Void
 +    ) async throws {
-+        let confirmed = try await sync(requested)
-+        if same(confirmed.maxBasal, requested) {
-+            store(confirmed)
-+            return
++        let confirmed: PumpSettings
++        do {
++            confirmed = try await sync(requested)
++        } catch {
++            warning(.remote, "Settings advice: the pump did not confirm max basal \(requested)", error: error)
++            throw SettingsAdviceError.pump(.refused, .conflict)
 +        }
-+        warning(.remote, "Settings advice: the pump confirmed max basal \(confirmed.maxBasal) for \(requested), putting back \(previous.maxBasal)")
++        var failure: Error = SettingsAdviceError.refused(.outOfBounds)
++        var refusal: SettingsAdviceRefusal? = .outOfBounds
++        if same(confirmed.maxBasal, requested) {
++            do {
++                try store(confirmed)
++                return
++            } catch {
++                failure = error
++                refusal = nil
++            }
++        }
++        warning(
++            .remote,
++            "Settings advice: the pump confirmed max basal \(confirmed.maxBasal) for \(requested), not stored, putting back \(previous.maxBasal)"
++        )
 +        do {
 +            let restored = try await sync(previous.maxBasal)
 +            if !same(restored.maxBasal, previous.maxBasal) {
-+                warning(.remote, "Settings advice: the pump confirmed max basal \(restored.maxBasal) when putting back \(previous.maxBasal)")
++                warning(
++                    .remote,
++                    "Settings advice: the pump confirmed max basal \(restored.maxBasal) when putting back \(previous.maxBasal)"
++                )
++                failure = SettingsAdviceError.pump(.mayHoldNewLimit, refusal)
 +            }
 +        } catch {
 +            warning(.remote, "Settings advice: putting back max basal on the pump failed", error: error)
++            failure = SettingsAdviceError.pump(.mayHoldNewLimit, refusal)
 +        }
-+        throw SettingsAdviceError.refused(.outOfBounds)
++        throw failure
 +    }
 +
 +    private static func same(_ a: Decimal, _ b: Decimal) -> Bool {
@@ -600,6 +727,7 @@ index 000000000..33cba248c
 +    }
 +}
 +
++/// Posts the channel's notes to Nightscout (§8). Never throws into, or delays, the caller.
 +final class NightscoutSettingsAdviceNoteSink: SettingsAdviceNoteSink, Injectable {
 +    @Injected() private var keychain: Keychain!
 +    @Injected() private var settingsManager: SettingsManager!
@@ -676,10 +804,10 @@ index 000000000..33cba248c
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
 new file mode 100644
-index 000000000..30a4dae81
+index 000000000..62580cf57
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceChecker.swift
-@@ -0,0 +1,241 @@
+@@ -0,0 +1,246 @@
 +import Foundation
 +
 +/// The live settings the channel reads and writes.
@@ -697,6 +825,11 @@ index 000000000..30a4dae81
 +    var nightscoutURL: URL? { get }
 +    /// The value now; the effective peak for `insulinPeakTime`. `profileName` is used for schedules.
 +    func currentValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue?
++    /// As `currentValue`, read from disk. Nil when it cannot be read.
++    func storedValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue?
++    /// The settings can be read, and have no value for `key` any more: the profile was removed or renamed, or the insulin
++    /// curve has no peak.
++    func isGone(_ key: SettingsAdviceKey, profileName: String?) -> Bool
 +    func bounds(_ key: SettingsAdviceKey) -> SettingsAdviceBounds?
 +    func peakContext() -> SettingsAdvicePeakContext
 +    /// The settings fingerprints (§7) of the active profile and the preferences, in mg/dL and in mmol/L.
@@ -923,10 +1056,10 @@ index 000000000..30a4dae81
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
 new file mode 100644
-index 000000000..05390edba
+index 000000000..cb8e3e502
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,693 @@
 +import CryptoKit
 +import Foundation
 +
@@ -1587,7 +1720,9 @@ index 000000000..05390edba
 +            return .refused(.unsupported, SettingsAdviceHeader())
 +        }
 +        let header = SettingsAdviceHeader(json: json)
-+        guard header.schemaVersion == 1 else { return .refused(.unsupported, header) }
++        guard SettingsAdviceVersion(schemaVersion: header.schemaVersion, kind: header.change?.kind) != nil else {
++            return .refused(.unsupported, header)
++        }
 +        guard header.sid?.lowercased() == keys.sid else { return .refused(.sid, header) }
 +        guard let message = SettingsAdviceMessage(json: json), message.isWellFormed else {
 +            return .refused(.unsupported, header)
@@ -2090,10 +2225,10 @@ index 000000000..32fd4fdd9
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..b7ca9cb2d
+index 000000000..e84e73749
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,606 @@
+@@ -0,0 +1,707 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -2122,12 +2257,17 @@ index 000000000..b7ca9cb2d
 +    let approvedBy: String?
 +    let reason: SettingsAdviceRefusal?
 +    let createdAt: Date
++    var schemaVersion = 1
++    /// Replaces `key from -> to` in the text.
++    var changeText: String? = nil
 +
 +    static let enteredBy = "trio-advice"
 +
 +    var text: String {
 +        var text = "advice \(adviceId) \(result.rawValue)"
-+        if let key {
++        if let changeText {
++            text += ": \(changeText)"
++        } else if let key {
 +            let from = from.flatMap(SettingsAdviceValue.init(json:))?.compactDescription ?? "?"
 +            let to = to.flatMap(SettingsAdviceValue.init(json:))?.compactDescription ?? "?"
 +            text += ": \(key) \(from) -> \(to)"
@@ -2139,7 +2279,7 @@ index 000000000..b7ca9cb2d
 +    /// The Nightscout treatment.
 +    func treatment(formatter: ISO8601DateFormatter) -> [String: Any] {
 +        let advice: [String: Any] = [
-+            "schemaVersion": 1,
++            "schemaVersion": schemaVersion,
 +            "adviceId": adviceId,
 +            "sid": sid ?? NSNull(),
 +            "result": result.rawValue,
@@ -2171,6 +2311,18 @@ index 000000000..b7ca9cb2d
 +    func clearStaged()
 +}
 +
++/// What went wrong between Trio and the pump. Trio itself still uses the previous value.
++enum SettingsAdvicePumpProblem: Equatable {
++    case notConnected
++    case suspended
++    /// The pump refused the change, or did not confirm it.
++    case refused
++    /// The pump took a new max basal that Trio does not use, and did not go back.
++    case mayHoldNewLimit
++    /// The same for the basal rates.
++    case mayHoldNewRates
++}
++
 +enum SettingsAdviceError: LocalizedError, Equatable {
 +    case invalidCode
 +    case wrongNightscout
@@ -2178,17 +2330,26 @@ index 000000000..b7ca9cb2d
 +    case nothingToApply
 +    case refused(SettingsAdviceRefusal)
 +    case expired
++    /// What the user confirmed is not what waits now. Nothing was written.
++    case changed
++    /// The phone could not store the change. Everything is as it was.
++    case notStored
++    /// The phone could not store or read back the change, and could not go back either. Nothing else is written until it can.
++    case unknownResult
++    /// The refusal is the reason in the note. Nil: no note, the advice keeps waiting.
++    case pump(SettingsAdvicePumpProblem, SettingsAdviceRefusal?)
 +
-+    var errorDescription: String? {
++    /// Not a verdict on the advice: it keeps waiting, or the result is not known yet.
++    var isWithoutVerdict: Bool {
 +        switch self {
-+        case .invalidCode: return String(localized: "This is not a valid settings-advice pairing code.")
-+        case .wrongNightscout: return String(localized: "The pairing code is for another Nightscout site than the one Trio uses.")
-+        case .keychain: return String(localized: "The pairing keys could not be stored in the Keychain.")
-+        case .nothingToApply: return String(localized: "There is nothing to apply.")
-+        case let .refused(reason): return String(localized: "Not applied: \(reason.rawValue).")
-+        case .expired: return String(localized: "The advice has expired.")
++        case .notStored,
++             .pump(_, nil),
++             .unknownResult: return true
++        default: return false
 +        }
 +    }
++
++    var errorDescription: String? { SettingsAdviceMealButtonText.message(for: self, isMealButton: false) }
 +}
 +
 +/// The settings-advice channel (docs/advice-channel.md): receives an advice through APNs (`advice_data`), checks it,
@@ -2205,20 +2366,24 @@ index 000000000..b7ca9cb2d
 +        userInfo[payloadKey] as? String
 +    }
 +
-+    @Published private(set) var state: SettingsAdviceState
++    /// Change it with `update`, which also stores it.
++    @Published var state: SettingsAdviceState
 +    @Published private(set) var isPaired: Bool
 +
-+    private let access: SettingsAdviceSettingsAccess
++    let access: SettingsAdviceSettingsAccess
++    /// Nil: no advice on a meal button is allowed.
++    let mealButtons: SettingsAdviceMealButtonAccess?
 +    private let keyStore: SettingsAdviceKeyStore
-+    private let stateStore: SettingsAdviceStateStore
-+    private let notes: SettingsAdviceNoteSink
-+    private let notifier: SettingsAdviceNotifier?
-+    private let clock: () -> Date
++    let stateStore: SettingsAdviceStateStore
++    let notes: SettingsAdviceNoteSink
++    let notifier: SettingsAdviceNotifier?
++    let clock: () -> Date
 +    private let queue = RemoteCommandQueue()
 +    private var activeObserver: NSObjectProtocol?
 +
 +    init(
 +        access: SettingsAdviceSettingsAccess,
++        mealButtons: SettingsAdviceMealButtonAccess? = nil,
 +        keyStore: SettingsAdviceKeyStore,
 +        stateStore: SettingsAdviceStateStore,
 +        notes: SettingsAdviceNoteSink,
@@ -2226,6 +2391,7 @@ index 000000000..b7ca9cb2d
 +        clock: @escaping () -> Date = Date.init
 +    ) {
 +        self.access = access
++        self.mealButtons = mealButtons
 +        self.keyStore = keyStore
 +        self.stateStore = stateStore
 +        self.notes = notes
@@ -2239,6 +2405,7 @@ index 000000000..b7ca9cb2d
 +    convenience init(resolver: Resolver) {
 +        self.init(
 +            access: LiveSettingsAdviceAccess(resolver: resolver),
++            mealButtons: LiveSettingsAdviceMealButtonAccess(resolver: resolver),
 +            keyStore: KeychainSettingsAdviceKeyStore(),
 +            stateStore: FileSettingsAdviceStateStore(),
 +            notes: NightscoutSettingsAdviceNoteSink(resolver: resolver),
@@ -2251,6 +2418,8 @@ index 000000000..b7ca9cb2d
 +        ) { [weak self] _ in
 +            Task { await self?.refresh() }
 +        }
++        // Settles a write the app was stopped in.
++        Task { [weak self] in try? await self?.serially {} }
 +    }
 +
 +    deinit {
@@ -2259,12 +2428,15 @@ index 000000000..b7ca9cb2d
 +
 +    private var now: TimeInterval { clock().timeIntervalSince1970 }
 +
-+    /// Runs `operation` after the operations before it, one at a time.
-+    private func serially(_ operation: @escaping () async throws -> Void) async throws {
-+        try await queue.run(operation)
++    /// Runs `operation` after the operations before it, one at a time. A write that was interrupted is settled first.
++    func serially(_ operation: @escaping () async throws -> Void) async throws {
++        try await queue.run {
++            await self.settlePendingWrite()
++            try await operation()
++        }
 +    }
 +
-+    @MainActor private func update(_ change: (inout SettingsAdviceState) -> Void) {
++    @MainActor func update(_ change: (inout SettingsAdviceState) -> Void) {
 +        var copy = state
 +        change(&copy)
 +        state = copy
@@ -2287,13 +2459,9 @@ index 000000000..b7ca9cb2d
 +    @MainActor private func reconcileKeysNow() async {
 +        // An unreadable state or Keychain (before the first unlock, or an error) is not a lost pairing: wait, and change
 +        // nothing, so that no restore runs and the rate clock is kept.
-+        if stateStore.isUnavailable {
-+            let reloaded = stateStore.load()
-+            guard !stateStore.isUnavailable else {
-+                isPaired = false
-+                return
-+            }
-+            state = reloaded
++        guard readState() else {
++            isPaired = false
++            return
 +        }
 +        let lookup = keyStore.lookup()
 +        guard lookup != .unavailable else {
@@ -2310,11 +2478,39 @@ index 000000000..b7ca9cb2d
 +        isPaired = state.sid != nil && keyStore.load()?.sid == state.sid
 +    }
 +
++    /// Loads the stored state when it could not be read before. False while it cannot be read.
++    @MainActor func readState() -> Bool {
++        guard stateStore.isUnavailable else { return true }
++        let reloaded = stateStore.load()
++        guard !stateStore.isUnavailable else { return false }
++        state = reloaded
++        return true
++    }
++
 +    @MainActor private func expireIfNeeded() {
 +        guard let staged = state.staged, now >= staged.message.expiresAt else { return }
 +        post(.expired, header: SettingsAdviceHeader(staged.message))
 +        update { $0.staged = nil }
 +        notifier?.clearStaged()
++    }
++
++    /// The checks made at receipt and again at Apply, by the rules of the advice's own version.
++    @MainActor private func check(_ message: SettingsAdviceMessage, pairedSid: String?) -> SettingsAdviceCheck {
++        switch SettingsAdviceVersion(schemaVersion: message.schemaVersion, kind: message.change.kind) {
++        case .settings:
++            return SettingsAdviceChecker.check(message, pairedSid: pairedSid, state: state, access: access, now: now)
++        case .mealButton:
++            return SettingsAdviceMealButtonRules.check(
++                message,
++                pairedSid: pairedSid,
++                state: state,
++                access: mealButtons,
++                fingerprints: access.settingsFingerprints(),
++                now: now
++            )
++        case nil:
++            return .refused(.unsupported)
++        }
 +    }
 +
 +    // MARK: - Receipt
@@ -2342,7 +2538,7 @@ index 000000000..b7ca9cb2d
 +            warning(.remote, "Settings advice refused at receipt: \(reason.rawValue)")
 +            post(.refused, header: header, reason: reason)
 +        case let .accepted(message):
-+            switch SettingsAdviceChecker.check(message, pairedSid: sid, state: state, access: access, now: now) {
++            switch check(message, pairedSid: sid) {
 +            case let .accepted(assessment):
 +                stage(message, assessment: assessment)
 +            case .expired:
@@ -2363,8 +2559,8 @@ index 000000000..b7ca9cb2d
 +        post(.staged, header: SettingsAdviceHeader(message))
 +        info(.remote, "Settings advice \(message.adviceId) staged")
 +        notifier?.notifyStaged(
-+            title: String(localized: "Settings advice"),
-+            body: Self.summary(of: staged)
++            title: title(of: staged),
++            body: text(of: staged)
 +        )
 +    }
 +
@@ -2375,27 +2571,32 @@ index 000000000..b7ca9cb2d
 +        let to = SettingsAdviceValue(json: change.to)?.compactDescription ?? "?"
 +        let percents = staged.percentChanges.map { ($0 > 0 ? "+" : "") + "\($0)%" }.joined(separator: ", ")
 +        let profile = change.profile.map { " [\($0)]" } ?? ""
-+        return String(localized: "From \(staged.message.approvedBy): \(change.key)\(profile) \(from) → \(to) (\(percents))")
++        return SettingsAdviceMealButtonText.fromPerson(
++            staged.message.approvedBy,
++            "\(change.key)\(profile) \(from) → \(to) (\(percents))"
++        )
 +    }
 +
 +    // MARK: - Apply, Reject
 +
-+    /// Applies the staged advice after repeating the checks that are not receipt-only. The caller has authenticated the
-+    /// user.
-+    @MainActor func apply() async throws {
-+        try await serially { try await self.applyNow() }
++    /// Applies `shown`, the advice the user saw before authenticating, after repeating the checks that are not receipt-only.
++    /// Throws `changed`, with nothing written, when another advice waits by now, also one with the same id.
++    @MainActor func apply(_ shown: SettingsAdviceStaged) async throws {
++        try await serially { try await self.applyNow(shown) }
 +    }
 +
-+    @MainActor private func applyNow() async throws {
++    @MainActor private func applyNow(_ shown: SettingsAdviceStaged) async throws {
 +        await reconcileKeysNow()
++        guard state.pendingWrite == nil else { throw SettingsAdviceError.unknownResult }
 +        guard let staged = state.staged else { throw SettingsAdviceError.nothingToApply }
++        guard staged == shown else { throw SettingsAdviceError.changed }
 +        // Keep the advice staged while the Keychain cannot be read; Apply can be tried again.
 +        guard keyStore.lookup() != .unavailable else { throw SettingsAdviceError.keychain }
 +        let message = staged.message
 +        let header = SettingsAdviceHeader(message)
 +        let pairedSid = keyStore.load()?.sid
 +
-+        switch SettingsAdviceChecker.check(message, pairedSid: pairedSid, state: state, access: access, now: now) {
++        switch check(message, pairedSid: pairedSid) {
 +        case .expired:
 +            post(.expired, header: header)
 +            update { $0.staged = nil }
@@ -2406,6 +2607,8 @@ index 000000000..b7ca9cb2d
 +            update { $0.staged = nil }
 +            notifier?.clearStaged()
 +            throw SettingsAdviceError.refused(reason)
++        case let .accepted(assessment) where message.isMealButton:
++            try await finishApply { try await self.applyMealButton(message, assessment: assessment) }
 +        case let .accepted(assessment):
 +            guard let key = SettingsAdviceKey(rawValue: message.change.key) else { throw SettingsAdviceError.refused(.conflict) }
 +            let profileName = key.kind == .schedule ? access.activeProfileName : nil
@@ -2414,50 +2617,66 @@ index 000000000..b7ca9cb2d
 +            else { throw SettingsAdviceError.refused(.conflict) }
 +            let peak = key == .insulinPeakTime ? access.peakContext() : nil
 +            let units = key.isGlucose ? message.change.glucoseUnits ?? .mgdL : .mgdL
-+            do {
-+                try await access.write(
-+                    key,
-+                    value: to,
-+                    profileName: profileName,
-+                    useCustomPeakTime: assessment.setsCustomPeakTime ? true : nil,
-+                    units: units
-+                )
-+            } catch {
-+                let reason = Self.refusal(for: error)
-+                warning(.remote, "Settings advice \(message.adviceId) not applied", error: error)
-+                post(.refused, header: header, reason: reason)
-+                update { $0.staged = nil }
-+                notifier?.clearStaged()
-+                throw SettingsAdviceError.refused(reason)
-+            }
-+            let appliedAt = clock()
 +            let storageKey = SettingsAdviceState.storageKey(key, profileName: profileName)
-+            // Trio's own values: a glucose schedule sent in mmol/L is stored in mg/dL.
-+            let applied = access.currentValue(key, profileName: profileName) ?? to
-+            update {
-+                $0.anchors[storageKey] = assessment.anchor
-+                $0.lastApplied[storageKey] = applied
-+                $0.lastAppliedAt = appliedAt.timeIntervalSince1970
-+                $0.lastChange = SettingsAdviceLastChange(
-+                    adviceId: message.adviceId,
-+                    key: key,
-+                    profileName: profileName,
-+                    previous: previous,
-+                    applied: applied,
-+                    previousRawPeakTime: peak?.rawPeakTime,
-+                    previousUseCustomPeakTime: peak?.useCustomPeakTime
-+                )
-+                $0.staged = nil
++            let pending = SettingsAdvicePendingWrite(
++                .apply,
++                storageKey: storageKey,
++                from: previous,
++                // Trio's own values: a glucose schedule sent in mmol/L is stored in mg/dL.
++                to: key.isGlucose ? to.storedGlucose(sentIn: units, original: previous) : to,
++                fromPeak: peak.map { ($0.rawPeakTime, $0.useCustomPeakTime) },
++                state: state
++            )
++            try await finishApply {
++                try await self.write(pending, {
++                    try await self.access.write(
++                        key,
++                        value: to,
++                        profileName: profileName,
++                        useCustomPeakTime: assessment.setsCustomPeakTime ? true : nil,
++                        units: units
++                    )
++                }, stateAfter: {
++                    $0.anchors[storageKey] = assessment.anchor
++                    $0.mealButtons.lastChange = nil
++                    $0.lastChange = SettingsAdviceLastChange(
++                        adviceId: message.adviceId,
++                        key: key,
++                        profileName: profileName,
++                        previous: previous,
++                        applied: pending.to,
++                        previousRawPeakTime: peak?.rawPeakTime,
++                        previousUseCustomPeakTime: peak?.useCustomPeakTime
++                    )
++                })
 +            }
++        }
++    }
++
++    /// Reports a write that was refused. An advice that could not be stored keeps waiting, so that Apply can be tried again.
++    @MainActor private func finishApply(_ write: @MainActor() async throws -> Void) async throws {
++        do {
++            try await write()
++        } catch let error as SettingsAdviceError where error.isWithoutVerdict {
++            throw error
++        } catch {
++            let reason = Self.refusal(for: error)
++            if let staged = state.staged {
++                warning(.remote, "Settings advice \(staged.message.adviceId) not applied", error: error)
++                post(.refused, header: SettingsAdviceHeader(staged.message), reason: reason)
++            }
++            update { $0.staged = nil }
 +            notifier?.clearStaged()
-+            post(.applied, header: header, at: appliedAt)
-+            info(.remote, "Settings advice \(message.adviceId) applied")
++            if let error = error as? SettingsAdviceError, case .pump = error { throw error }
++            throw SettingsAdviceError.refused(reason)
 +        }
 +    }
 +
 +    static func refusal(for error: Error) -> SettingsAdviceRefusal {
-+        if let adviceError = error as? SettingsAdviceError, case let .refused(reason) = adviceError {
-+            return reason
++        switch error as? SettingsAdviceError {
++        case let .pump(_, reason?),
++             let .refused(reason): return reason
++        default: break
 +        }
 +        switch error as? TherapyProfileError {
 +        case .invalidValues: return .outOfBounds
@@ -2465,12 +2684,14 @@ index 000000000..b7ca9cb2d
 +        }
 +    }
 +
-+    @MainActor func reject() async {
-+        try? await serially { await self.rejectNow() }
++    /// Rejects `shown`. Throws `changed`, with nothing rejected, when another advice waits by now.
++    @MainActor func reject(_ shown: SettingsAdviceStaged) async throws {
++        try await serially { try await self.rejectNow(shown) }
 +    }
 +
-+    @MainActor private func rejectNow() async {
++    @MainActor private func rejectNow(_ shown: SettingsAdviceStaged) async throws {
 +        guard let staged = state.staged else { return }
++        guard staged == shown else { throw SettingsAdviceError.changed }
 +        post(.rejected, header: SettingsAdviceHeader(staged.message))
 +        update { $0.staged = nil }
 +        notifier?.clearStaged()
@@ -2480,41 +2701,41 @@ index 000000000..b7ca9cb2d
 +
 +    /// The last applied change, when its value is still the current one.
 +    @MainActor var revertibleChange: SettingsAdviceLastChange? {
-+        guard let change = state.lastChange,
-+              access.currentValue(change.key, profileName: change.profileName)?.normalizedForAdvice == change.applied.normalizedForAdvice
++        guard state.pendingWrite == nil, let change = state.lastChange,
++              access.currentValue(change.key, profileName: change.profileName)?.normalizedForAdvice == change.applied
++              .normalizedForAdvice
 +        else { return nil }
 +        return change
 +    }
 +
-+    /// Restores the value from before the last applied advice. A hand action: no rate limit, and no anchor moves. The
-+    /// caller has authenticated the user.
-+    @MainActor func backToPrevious() async throws {
-+        try await serially { try await self.backToPreviousNow() }
++    /// Restores the value from before `shown`, the last applied advice as the user saw it before authenticating. A hand action:
++    /// no rate limit, and no anchor moves. Throws `changed`, with nothing written, when another change is the last by now.
++    @MainActor func backToPrevious(_ shown: SettingsAdviceLastChange) async throws {
++        try await serially { try await self.backToPreviousNow(shown) }
 +    }
 +
-+    @MainActor private func backToPreviousNow() async throws {
++    @MainActor private func backToPreviousNow(_ shown: SettingsAdviceLastChange) async throws {
++        guard state.pendingWrite == nil else { throw SettingsAdviceError.unknownResult }
 +        guard let change = revertibleChange else { throw SettingsAdviceError.nothingToApply }
-+        let value: SettingsAdviceValue = change.previousRawPeakTime.map { .scalar($0) } ?? change.previous
-+        try await access.write(
-+            change.key,
-+            value: value,
-+            profileName: change.profileName,
-+            useCustomPeakTime: change.previousUseCustomPeakTime,
-+            units: .mgdL
-+        )
-+        let storageKey = SettingsAdviceState.storageKey(change.key, profileName: change.profileName)
-+        update {
-+            if $0.sid != nil { $0.lastApplied[storageKey] = change.previous }
-+            $0.lastChange = nil
-+        }
-+        post(
-+            .reverted,
-+            adviceId: change.adviceId,
-+            key: change.key,
-+            profileName: change.profileName,
++        guard change == shown else { throw SettingsAdviceError.changed }
++        let peak = change.key == .insulinPeakTime ? access.peakContext() : nil
++        let pending = SettingsAdvicePendingWrite(
++            .back,
++            storageKey: SettingsAdviceState.storageKey(change.key, profileName: change.profileName),
 +            from: change.applied,
-+            to: change.previous
++            to: change.previous,
++            fromPeak: peak.map { ($0.rawPeakTime, $0.useCustomPeakTime) },
++            state: state
 +        )
++        try await write(pending, {
++            try await self.access.write(
++                change.key,
++                value: change.previousRawPeakTime.map { .scalar($0) } ?? change.previous,
++                profileName: change.profileName,
++                useCustomPeakTime: change.previousUseCustomPeakTime,
++                units: .mgdL
++            )
++        }, stateAfter: { $0.lastChange = nil })
 +    }
 +
 +    // MARK: - Pairing
@@ -2528,9 +2749,8 @@ index 000000000..b7ca9cb2d
 +    @MainActor private func pairNow(with code: SettingsAdvicePairingCode) async throws {
 +        // An unreadable Keychain may hide a pairing whose unpair restores are still due: no new pairing until it reads.
 +        guard keyStore.lookup() != .unavailable else { throw SettingsAdviceError.keychain }
-+        if stateStore.isUnavailable, case let reloaded = stateStore.load(), !stateStore.isUnavailable {
-+            state = reloaded
-+        }
++        _ = readState()
++        guard state.pendingWrite == nil else { throw SettingsAdviceError.unknownResult }
 +        // A new pairing the user asked for replaces a state that stays unreadable (its rate clock is lost).
 +        stateStore.discardUnreadable()
 +        guard keyStore.save(code.keys) else { throw SettingsAdviceError.keychain }
@@ -2551,6 +2771,7 @@ index 000000000..b7ca9cb2d
 +        fresh.pairedAt = now
 +        fresh.anchors = anchors
 +        fresh.pendingRestores = state.pendingRestores
++        fresh.mealButtons.pendingRestores = state.mealButtons.pendingRestores
 +        // The rate limit counts across re-pairings.
 +        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
@@ -2574,14 +2795,22 @@ index 000000000..b7ca9cb2d
 +        for (storageKey, applied) in state.lastApplied.sorted(by: { $0.key < $1.key }) {
 +            guard let parsed = SettingsAdviceState.parseStorageKey(storageKey),
 +                  let anchor = state.anchors[storageKey], anchor.normalizedForAdvice != applied.normalizedForAdvice,
-+                  access.currentValue(parsed.key, profileName: parsed.profileName)?.normalizedForAdvice == applied.normalizedForAdvice
++                  access.currentValue(parsed.key, profileName: parsed.profileName)?.normalizedForAdvice == applied
++                  .normalizedForAdvice
 +            else { continue }
 +            let key = parsed.key
 +            let profileName = parsed.profileName
 +            let restoreId = UUID().uuidString.lowercased()
 +            if key != .insulinPeakTime, !Self.movesTowardMoreInsulin(key: key, from: applied, to: anchor) {
 +                do {
-+                    try await access.write(key, value: anchor, profileName: profileName, useCustomPeakTime: nil, units: .mgdL)
++                    try await writeAndReadBack(
++                        key,
++                        value: anchor,
++                        profileName: profileName,
++                        useCustomPeakTime: nil,
++                        from: applied,
++                        to: anchor
++                    )
 +                    post(.reverted, adviceId: restoreId, sid: sid, key: key, profileName: profileName, from: applied, to: anchor)
 +                    continue
 +                } catch {
@@ -2590,9 +2819,11 @@ index 000000000..b7ca9cb2d
 +            }
 +            pending.append(SettingsAdviceRestore(id: restoreId, key: key, profileName: profileName, from: applied, to: anchor))
 +        }
++        let pendingMealButtons = state.mealButtons.pendingRestores + restoreMealButtons(sid: sid)
 +        keyStore.delete()
 +        var fresh = SettingsAdviceState()
 +        fresh.pendingRestores = pending
++        fresh.mealButtons.pendingRestores = pendingMealButtons
 +        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
 +        notifier?.clearStaged()
@@ -2622,7 +2853,9 @@ index 000000000..b7ca9cb2d
 +        guard let restore = state.pendingRestores.first(where: { $0.id == id }) else {
 +            throw SettingsAdviceError.nothingToApply
 +        }
-+        guard access.currentValue(restore.key, profileName: restore.profileName)?.normalizedForAdvice == restore.from.normalizedForAdvice else {
++        guard access.currentValue(restore.key, profileName: restore.profileName)?.normalizedForAdvice == restore.from
++            .normalizedForAdvice
++        else {
 +            update { $0.pendingRestores.removeAll { $0.id == id } }
 +            throw SettingsAdviceError.refused(.conflict)
 +        }
@@ -2630,12 +2863,13 @@ index 000000000..b7ca9cb2d
 +        if restore.key == .insulinPeakTime, case let .scalar(value) = restore.to {
 +            useCustomPeakTime = value != access.peakContext().defaultPeak
 +        }
-+        try await access.write(
++        try await writeAndReadBack(
 +            restore.key,
 +            value: restore.to,
 +            profileName: restore.profileName,
 +            useCustomPeakTime: useCustomPeakTime,
-+            units: .mgdL
++            from: restore.from,
++            to: restore.to
 +        )
 +        update { $0.pendingRestores.removeAll { $0.id == id } }
 +        post(
@@ -2654,14 +2888,14 @@ index 000000000..b7ca9cb2d
 +
 +    // MARK: - Notes
 +
-+    @MainActor private func post(
++    @MainActor func post(
 +        _ result: SettingsAdviceNote.Result,
 +        header: SettingsAdviceHeader,
 +        reason: SettingsAdviceRefusal? = nil,
 +        at date: Date? = nil
 +    ) {
 +        let isSchedule = header.change?.kind == SettingsAdviceKind.schedule.rawValue
-+        notes.post(SettingsAdviceNote(
++        var note = SettingsAdviceNote(
 +            adviceId: header.adviceId ?? "unknown",
 +            sid: header.sid ?? state.sid,
 +            result: result,
@@ -2673,10 +2907,12 @@ index 000000000..b7ca9cb2d
 +            approvedBy: header.approvedBy,
 +            reason: reason,
 +            createdAt: date ?? clock()
-+        ))
++        )
++        if header.schemaVersion == SettingsAdviceVersion.mealButton.rawValue { describeMealButton(&note) }
++        notes.post(note)
 +    }
 +
-+    @MainActor private func post(
++    @MainActor func post(
 +        _ result: SettingsAdviceNote.Result,
 +        adviceId: String,
 +        sid: String? = nil,
@@ -2702,10 +2938,10 @@ index 000000000..b7ca9cb2d
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
 new file mode 100644
-index 000000000..68d39ce70
+index 000000000..e0eebf203
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,304 @@
 +import Foundation
 +
 +/// A valid advice waiting for Apply or Reject (§6).
@@ -2722,7 +2958,7 @@ index 000000000..68d39ce70
 +    let key: SettingsAdviceKey
 +    let profileName: String?
 +    let previous: SettingsAdviceValue
-+    let applied: SettingsAdviceValue
++    var applied: SettingsAdviceValue
 +    /// `insulinPeakTime` only: the stored peak and toggle before the change.
 +    let previousRawPeakTime: Decimal?
 +    let previousUseCustomPeakTime: Bool?
@@ -2735,6 +2971,53 @@ index 000000000..68d39ce70
 +    let profileName: String?
 +    let from: SettingsAdviceValue
 +    let to: SettingsAdviceValue
++}
++
++/// A value the channel is about to write. It is on disk, together with the state as it will be afterwards, before the setting
++/// changes, and goes once the setting was read back from disk. Found at the next start, it tells what the app was doing when
++/// it stopped (§6).
++struct SettingsAdvicePendingWrite: Codable, Equatable, Sendable {
++    enum Action: String, Codable, Sendable { case apply, back }
++
++    let action: Action
++    /// `SettingsAdviceState.storageKey`, or the key of a meal-button value.
++    let storageKey: String
++    let from: SettingsAdviceValue
++    /// As Trio stores it.
++    var to: SettingsAdviceValue
++    /// `insulinPeakTime` only: how to write `from` again.
++    var fromRawPeakTime: Decimal?
++    var fromUseCustomPeakTime: Bool?
++
++    // The state to go back to when the setting was not written.
++    let staged: SettingsAdviceStaged?
++    let anchor: SettingsAdviceValue?
++    let lastApplied: SettingsAdviceValue?
++    let lastAppliedAt: TimeInterval?
++    let lastChange: SettingsAdviceLastChange?
++    let mealButtonLastChange: SettingsAdviceMealButtonChange?
++
++    init(
++        _ action: Action,
++        storageKey: String,
++        from: SettingsAdviceValue,
++        to: SettingsAdviceValue,
++        fromPeak: (raw: Decimal, useCustom: Bool)? = nil,
++        state: SettingsAdviceState
++    ) {
++        self.action = action
++        self.storageKey = storageKey
++        self.from = from
++        self.to = to
++        fromRawPeakTime = fromPeak?.raw
++        fromUseCustomPeakTime = fromPeak?.useCustom
++        staged = action == .apply ? state.staged : nil
++        anchor = state.anchors[storageKey]
++        lastApplied = state.lastApplied[storageKey]
++        lastAppliedAt = state.lastAppliedAt
++        lastChange = state.lastChange
++        mealButtonLastChange = state.mealButtons.lastChange
++    }
 +}
 +
 +/// What the channel keeps on disk. Nothing in it is secret; the keys are in the Keychain.
@@ -2751,6 +3034,11 @@ index 000000000..68d39ce70
 +    var staged: SettingsAdviceStaged?
 +    var lastChange: SettingsAdviceLastChange?
 +    var pendingRestores: [SettingsAdviceRestore] = []
++    /// Nil unless a write has started and its result is not known yet.
++    var pendingWrite: SettingsAdvicePendingWrite?
++    /// The last change and the waiting restores of the meal buttons. Their anchors, last applied values and the rate clock
++    /// are in the fields above.
++    var mealButtons = SettingsAdviceMealButtonState()
 +
 +    init() {}
 +
@@ -2766,6 +3054,9 @@ index 000000000..68d39ce70
 +        staged = try container.decodeIfPresent(SettingsAdviceStaged.self, forKey: .staged)
 +        lastChange = try container.decodeIfPresent(SettingsAdviceLastChange.self, forKey: .lastChange)
 +        pendingRestores = try container.decodeIfPresent([SettingsAdviceRestore].self, forKey: .pendingRestores) ?? []
++        pendingWrite = try container.decodeIfPresent(SettingsAdvicePendingWrite.self, forKey: .pendingWrite)
++        mealButtons = try container.decodeIfPresent(SettingsAdviceMealButtonState.self, forKey: .mealButtons)
++            ?? SettingsAdviceMealButtonState()
 +    }
 +
 +    /// `autosens_max`, or `basal@<profile name>` for a schedule.
@@ -2787,7 +3078,8 @@ index 000000000..68d39ce70
 +
 +protocol SettingsAdviceStateStore: AnyObject {
 +    func load() -> SettingsAdviceState
-+    func save(_ state: SettingsAdviceState)
++    /// Whether `state` is on disk and reads back as written.
++    @discardableResult func save(_ state: SettingsAdviceState) -> Bool
 +    /// The last `load` found a state it could not read (before the first unlock, or damaged). `save` then leaves the
 +    /// stored state alone, so that the rate clock and the anchors are not lost.
 +    var isUnavailable: Bool { get }
@@ -2823,23 +3115,29 @@ index 000000000..68d39ce70
 +
 +    func discardUnreadable() {
 +        guard isUnavailable else { return }
-+        let aside = url.deletingLastPathComponent().appendingPathComponent("state-unreadable-\(Int(Date().timeIntervalSince1970)).json")
++        let aside = url.deletingLastPathComponent()
++            .appendingPathComponent("state-unreadable-\(Int(Date().timeIntervalSince1970)).json")
 +        try? FileManager.default.moveItem(at: url, to: aside)
 +        warning(.remote, "Settings advice: unreadable state set aside for a new pairing")
 +        isUnavailable = false
 +    }
 +
-+    func save(_ state: SettingsAdviceState) {
++    @discardableResult func save(_ state: SettingsAdviceState) -> Bool {
 +        guard !isUnavailable else {
 +            warning(.remote, "Settings advice: stored state is unreadable, not overwriting it")
-+            return
++            return false
 +        }
 +        do {
 +            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
 +            let data = try JSONEncoder().encode(state)
 +            try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
++            let file = try FileHandle(forUpdating: url)
++            defer { try? file.close() }
++            try file.synchronize()
++            return try Data(contentsOf: url) == data
 +        } catch {
 +            warning(.remote, "Settings advice: storing the state failed", error: error)
++            return false
 +        }
 +    }
 +}
@@ -2849,6 +3147,8 @@ index 000000000..68d39ce70
 +
 +    /// Simulates a state that cannot be read.
 +    var unreadable = false
++    /// Simulates a state that cannot be written.
++    var failsToSave = false
 +    private(set) var isUnavailable = false
 +
 +    init(_ state: SettingsAdviceState = SettingsAdviceState()) {
@@ -2860,9 +3160,10 @@ index 000000000..68d39ce70
 +        return unreadable ? SettingsAdviceState() : state
 +    }
 +
-+    func save(_ state: SettingsAdviceState) {
-+        guard !isUnavailable else { return }
++    @discardableResult func save(_ state: SettingsAdviceState) -> Bool {
++        guard !isUnavailable, !failsToSave else { return false }
 +        self.state = state
++        return true
 +    }
 +
 +    func discardUnreadable() {
@@ -2937,6 +3238,7 @@ index 000000000..68d39ce70
 +        if unavailable { return .unavailable }
 +        return keys.map { .found($0) } ?? .missing
 +    }
++
 +    @discardableResult func save(_ keys: SettingsAdviceKeys) -> Bool {
 +        self.keys = keys
 +        return true
@@ -3166,10 +3468,10 @@ index 000000000..1a8cb7e3a
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
 new file mode 100644
-index 000000000..4b3d4c5e2
+index 000000000..85d4fb370
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceServiceTests.swift
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,548 @@
 +import Foundation
 +import Testing
 +@testable import Trio
@@ -3406,7 +3708,7 @@ index 000000000..4b3d4c5e2
 +
 +    @Test("Reject discards the advice") func reject() async throws {
 +        try await push(sender.fields(issuedAt: now))
-+        await service.reject()
++        try await service.reject()
 +        #expect(service.state.staged == nil)
 +        #expect(notes.results == ["staged", "rejected"])
 +        #expect(access.writes.isEmpty)
@@ -3626,7 +3928,8 @@ index 000000000..4b3d4c5e2
 +    }
 +
 +    @Test("Stored state from a version with fewer fields is read") func stateDecodesPartial() throws {
-+        let state = try JSONDecoder().decode(SettingsAdviceState.self, from: Data(#"{"sid":"0011223344556677","lastAppliedAt":5}"#.utf8))
++        let state = try JSONDecoder()
++            .decode(SettingsAdviceState.self, from: Data(#"{"sid":"0011223344556677","lastAppliedAt":5}"#.utf8))
 +        #expect(state.sid == "0011223344556677")
 +        #expect(state.lastAppliedAt == 5)
 +        #expect(state.anchors.isEmpty)
@@ -3657,7 +3960,8 @@ index 000000000..4b3d4c5e2
 +        try await SettingsAdviceMaxBasalWrite.write(
 +            Decimal(string: "3.5")!,
 +            previous: previous,
-+            sync: { synced.append($0); return settings($0) },
++            sync: { synced.append($0)
++                return settings($0) },
 +            store: { stored.append($0) }
 +        )
 +        #expect(synced == [Decimal(string: "3.5")!])
@@ -3686,7 +3990,7 @@ index 000000000..4b3d4c5e2
 +        struct PumpDown: Error {}
 +        var calls = 0
 +        var stored: [PumpSettings] = []
-+        await #expect(throws: SettingsAdviceError.refused(.outOfBounds)) {
++        await #expect(throws: SettingsAdviceError.pump(.mayHoldNewLimit, .outOfBounds)) {
 +            try await SettingsAdviceMaxBasalWrite.write(
 +                Decimal(string: "3.5")!,
 +                previous: previous,
@@ -3718,10 +4022,10 @@ index 000000000..4b3d4c5e2
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
 new file mode 100644
-index 000000000..aa3c10a89
+index 000000000..5e29a8117
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceTestSupport.swift
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,248 @@
 +import CryptoKit
 +import Foundation
 +@testable import Trio
@@ -3781,9 +4085,13 @@ index 000000000..aa3c10a89
 +        _ fields: [String: Any],
 +        signer: Curve25519.Signing.PrivateKey? = nil,
 +        encryptionKey: SymmetricKey? = nil,
-+        signedBytes: Data? = nil
++        signedBytes: Data? = nil,
++        replacing literal: (String, String)? = nil
 +    ) throws -> String {
-+        let envelope = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
++        var envelope = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
++        if let literal {
++            envelope = Data(String(decoding: envelope, as: UTF8.self).replacingOccurrences(of: literal.0, with: literal.1).utf8)
++        }
 +        let signature = try (signer ?? self.signer).signature(for: signedBytes ?? envelope)
 +        let plaintext = try JSONSerialization.data(withJSONObject: [
 +            "envelope": envelope.base64EncodedString(),
@@ -3829,6 +4137,29 @@ index 000000000..aa3c10a89
 +    }
 +}
 +
++/// Answers what the screen shows at this moment, for the tests in which nothing changes between showing and tapping.
++extension SettingsAdviceService {
++    @MainActor func apply() async throws {
++        guard let staged = state.staged else { throw SettingsAdviceError.nothingToApply }
++        try await apply(staged)
++    }
++
++    @MainActor func reject() async throws {
++        guard let staged = state.staged else { return }
++        try await reject(staged)
++    }
++
++    @MainActor func backToPrevious() async throws {
++        guard let change = revertibleChange else { throw SettingsAdviceError.nothingToApply }
++        try await backToPrevious(change)
++    }
++
++    @MainActor func mealButtonBackToPrevious() async throws {
++        guard let change = revertibleMealButtonChange else { throw SettingsAdviceError.nothingToApply }
++        try await mealButtonBackToPrevious(change)
++    }
++}
++
 +/// Settings in memory, recording what the channel writes.
 +final class FakeSettingsAdviceAccess: SettingsAdviceSettingsAccess {
 +    static let fingerprint = "00112233aabbccdd"
@@ -3848,7 +4179,12 @@ index 000000000..aa3c10a89
 +        ]), .sens: .schedule([SettingsAdviceBlock(seconds: 0, values: [90])])],
 +        "Sport": [.basal: .schedule([SettingsAdviceBlock(seconds: 0, values: [TestAdviceSender.number("0.6").decimalValue])])]
 +    ]
-+    var peak = SettingsAdvicePeakContext(curve: .rapidActing, useCustomPeakTime: false, rawPeakTime: 75, dynamicISFLogFormula: false)
++    var peak = SettingsAdvicePeakContext(
++        curve: .rapidActing,
++        useCustomPeakTime: false,
++        rawPeakTime: 75,
++        dynamicISFLogFormula: false
++    )
 +    var fingerprints: Set<String> = [FakeSettingsAdviceAccess.fingerprint]
 +    var nightscoutURL: URL? = URL(string: "https://ns.example.org")
 +    var profileUploadUnits = GlucoseUnits.mgdL
@@ -3875,6 +4211,12 @@ index 000000000..aa3c10a89
 +        if key == .insulinPeakTime { return peak.effectivePeak.map { .scalar($0) } }
 +        return preferences[key].map { .scalar($0) }
 +    }
++
++    func storedValue(_ key: SettingsAdviceKey, profileName: String?) -> SettingsAdviceValue? {
++        currentValue(key, profileName: profileName)
++    }
++
++    func isGone(_: SettingsAdviceKey, profileName _: String?) -> Bool { false }
 +
 +    func bounds(_ key: SettingsAdviceKey) -> SettingsAdviceBounds? {
 +        switch key {
@@ -6119,10 +6461,10 @@ index 000000000..cdf264f56
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..a688adc07
+index 000000000..785a7b54b
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,360 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -6132,6 +6474,8 @@ index 000000000..a688adc07
 +
 +Both ends enforce every rule below. The sender checks them so that a refusal is visible before sending. **Trio's check
 +is the one that counts.** When the two disagree, Trio refuses.
++
++An advice on a meal button has `schemaVersion` 2 and its own rules: see `docs/advice-channel-meal-buttons.md`.
 +
 +The shared test vectors are in `TrioTests/SettingsAdviceTests/advice-vectors.json`; the sender runs the same file.
 +
@@ -6346,6 +6690,9 @@ index 000000000..a688adc07
 +  - **at receipt and again at Apply:** still paired with the same `sid`, `expiresAt`, active profile, `baseFingerprint`,
 +    `from`, allowlist, bounds, direction, per-change and cumulative limits, rate. If one fails at Apply, nothing is
 +    applied and the result is `refused` with that reason, or `expired`.
++- **What was shown is what is done.** Apply, Reject and Back to previous carry the advice or the change that was on the
++  screen when the button was tapped, before Face ID. When something else waits by then (also the same `adviceId` with other
++  content), nothing is written and no note is posted: the screen says that it changed and shows what is there now.
 +- **Reject**, or `expiresAt` passing, discards the staged advice. Expiry is noticed when Trio comes to the foreground,
 +  receives another advice, or the user opens the advice; the `expired` note carries that time.
 +- At most one advice is staged. A new valid advice replaces it, and the old one is reported as `superseded`. Pairing
@@ -6356,7 +6703,64 @@ index 000000000..a688adc07
 +Profile values are written through `TherapyProfileManager.save` with the profile's current fingerprint, the same path as
 +the remote `save_profile` command. Preferences are written through `SettingsManager`, the same path as the settings
 +screens. A write that fails is `refused` (`out_of_bounds` when the profile validator refuses the values, otherwise
-+`conflict`), and nothing is recorded as applied.
++`conflict`), and nothing is recorded as applied. The note has no reason of its own for the pump: a pump that is missing,
++suspended, or refuses max basal or the basal rates is also `conflict`. The phone does say that it was the pump.
++
++**Saving.** Apply and Back to previous store in this order, so that no moment leaves a changed setting without its rate
++clock and previous value:
++
++1. The state as it will be afterwards (rate clock, previous value, anchor, last applied value, no staged advice) plus a
++   record of the write, `pendingWrite`. The file is synced and read back. If that fails, the setting is not touched.
++2. The setting, which is then read back **from disk**.
++3. The state without the record. Only when that is on disk is the note posted. If that save fails, the record stays and the
++   note waits for the next time the state can be saved. So `applied` is posted once for an advice, and no other result
++   follows it.
++
++When the setting is not on disk after step 2, the old value is put back in memory as well, the state goes back to what it
++was, and the advice keeps waiting: the user is told that nothing was stored, without a note. `applied` is never reported
++for a value that was not read back from disk.
++
++A record found at the next start of the app, or before any other action of the channel, is settled from the setting on
++disk. The new value: finished, with the note. The previous value: undone, the result is `refused` (`conflict`), and the
++rate clock stays used, because the value may have been in effect for a moment. Another value: it was changed outside the
++channel, so it stays and there is nothing to go back to; also `refused` (`conflict`), clock used. The same holds when
++the value is gone: a target that was cleared, a profile that was removed or renamed, an insulin curve without a peak.
++While the settings cannot be read, or the therapy profiles are not loaded yet, the record waits, and nothing can be
++applied, taken back or paired.
++
++**When the pump does not go back.** For max basal and the basal rates the pump is asked first, and asked to go back when
++Trio cannot store the value, or (max basal) when the pump confirmed another one. If it does not go back, the pump may
++hold the new value while Trio uses the old one, and the screen says so. A max basal advice that Trio could not store
++keeps waiting, without a note; the other cases are `refused` with the same reasons as above. Trio sends its own max
++basal and max bolus to the pump every time it starts, so closing and opening Trio corrects the limit, if the pump
++accepts it then. Saving the same max basal again in Units and Limits sends nothing. The basal rates are not sent at a
++start; they have to be checked on the pump.
++
++A restore at unpairing is read back from disk too. One that cannot be stored waits for Apply.
++
++**Known limits.**
++
++- Trio stores its preferences, and its other settings, each as one file from one value in memory. A setting that another
++  part of the app writes at the very same moment can overwrite the advised value, or the other way round. This holds for
++  every settings screen. The read-back catches it when it happens before the read; after that the value counts as changed
++  outside the channel.
++- If the app stops between step 3 and the post, or the upload fails, there is no note.
++- If the pump or Trio refuses the write, and the state cannot be saved at that moment either, the note is posted but the
++  record is still on disk. If the app stops before the state is saved, the next start settles it and posts a second result.
++- If step 3 fails, and the user changes that setting by hand before the state can be saved, the only result is `refused`
++  (`conflict`), although the value was in effect for a while. The rate clock is used.
++- A pump that never answers keeps the channel busy until the app is started again; that start settles the write. There
++  is no time limit on purpose: the pump may carry out the command after it, and the result would then be wrong.
++- A restore at unpairing that fails on the pump waits for Apply; only the log says what the pump did.
++- If the app stops between the pump confirming a new max basal and Trio storing it, Trio keeps the previous value, which
++  the loop uses, while the pump's own limit is the new one until the next start, when Trio sends its own limit again.
++  If it stops after Trio stored it but before step 3, and the pump had confirmed a slightly different number, the value
++  stays and the rate clock is used, but Back to previous is not offered.
++- A number in a message that `Decimal` cannot hold (the literal `1e400`) makes the whole message unreadable:
++  `unsupported`, not `out_of_bounds`.
++- Pairing again or unpairing reports a staged advice as `superseded`, also when it had expired but that was not noticed yet.
++- An older build keeps the rate clock, the anchors and the staged advice of a newer one, but drops what it does not know
++  when it saves: a `pendingWrite`, and the way back and the waiting restores of meal buttons.
 +
 +## 7. Settings fingerprint
 +
@@ -6393,7 +6797,7 @@ index 000000000..a688adc07
 +| `result` | Meaning |
 +|---|---|
 +| `staged` | Valid. Waiting for Apply. |
-+| `applied` | Apply tapped. `created_at` is the instant right after the new value was written. |
++| `applied` | Apply tapped. `created_at` is the instant right after the new value was read back from disk; for a write finished at the next start, the instant it began. |
 +| `rejected` | Reject tapped. |
 +| `expired` | No answer before `expiresAt`. |
 +| `superseded` | Replaced by a newer advice, a new pairing or unpairing. |
@@ -6415,3 +6819,9 @@ index 000000000..a688adc07
 +- `SettingsAdviceServiceTests`: the channel through `handlePush`, Apply (receipt-only checks not repeated; fingerprint,
 +  `from`, profile, rate and expiry re-checked), mmol/L schedules, Reject, supersede, Back to previous, the rate across
 +  re-pairings, unpair and lost keys, an unreadable Keychain or state, the note fields.
++- `SettingsAdviceSafetyTests` and `SettingsAdvicePendingWriteTests` (both versions, on the app's own settings manager and a
++  state file on disk): another advice arriving during Face ID, also through the buttons of the screen; saves that fail; the
++  app stopping before, between and after the saves.
++- `SettingsAdviceLiveWriteTests`: Apply, Back to previous and the restores at unpairing of every setting, through the app's
++  own settings paths and the pump simulator. `SettingsAdvicePumpTests`: a pump that refuses, confirms another value or does
++  not go back.

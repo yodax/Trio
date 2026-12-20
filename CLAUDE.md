@@ -28,6 +28,16 @@ build/signing issues — not to write app features.
   `schemaVersion` if the shape changes. It must never touch Trio Remote Control (`encrypted_data`, its shared secret), never
   bolus or enter carbs, and Trio's own checks must stay at least as strict as the contract. This patch changes dosing
   settings: any change to it needs an independent verifier and Michael's OK before it reaches `dev`.
+  Apply, Reject and Back to previous carry what the screen showed, and do nothing when something else waits by then. The
+  state with the rate clock, the previous value and a record of the write is stored before the setting; `applied` is
+  reported only after the setting was read back from disk and the record was removed on disk, so no other result follows it.
+  `SettingsAdviceLiveWriteTests` writes every setting on the app's own paths with the pump simulator: add a new setting
+  there, because a stubbed store hid a crash once (`Broadcaster.notify` must be called on the queue it is given).
+  Creating the service settles an unfinished write, so `TrioApp`
+  creates it at the start, without `await`: the start must not wait for the pump. Never write a
+  setting of this channel another way (`write` and `writeAndReadBack` in `SettingsAdviceService+Writing.swift`, in 0007).
+  It also holds the calls into 0007 (the version check, the state, the service and the advice screen), so it compiles only
+  together with 0006 and 0007.
 - `patches/0006-meal-buttons.patch` — two meal buttons on the home screen: each gives a fixed bolus and, once the pump
   confirmed it, starts a temporary target, after a confirm screen, Face ID and a second check. Off by default; a button
   without values is disabled, and the patch carries no values. Never weaken its rules: unknown data refuses, nothing is
@@ -38,6 +48,20 @@ build/signing issues — not to write app features.
   Every text it shows is a `MealButtonText` case with a Dutch translation in its own table `MealButtons.xcstrings`.
   Every press leaves one Nightscout note, kept in a file until a 2xx answer; that queue only sends notes and must never
   reach the pump or the result of a press.
+- `patches/0007-meal-button-advice.patch` — lets the channel of 0005 propose a new bolus or target for one button of 0006
+  (`schemaVersion` 2 with kind `mealButton`; version 1 is unchanged). The contract is `docs/advice-channel-meal-buttons.md`
+  inside the patch, with the shared vectors in `TrioTests/SettingsAdviceTests/advice-vectors-v2.json`, which the sender runs
+  too. It can never press a button, switch the buttons on, or change a hard maximum; every value is checked against the hard
+  maximum, max bolus, max IOB and the pump's own rounding, at receipt, at Apply, and when going back. Never loosen that or
+  add its keys to `SettingsAdviceKey`, whose cases make up the version 1 fingerprint. It only adds files: a change to a file
+  that 0005 creates goes into 0005, because `git apply --check` cannot see files another patch creates.
+  It replaces the settings screen of 0006 by `MealButtonGuardedSettingsView`, through a typealias inside
+  `TreatmentsSettingsView`, because an open draft put an applied value back. The `MealButtonSettingsView` of 0006 is no longer
+  shown: make a change to that screen in the replacement too.
+  All text of the advice screen, also for version 1, is in `SettingsAdviceMealButtonText` with a Dutch translation.
+  `advice-v1-state.json` and `advice-v1-notes.json` are what the build before it stored and posted; keep them as they are.
+  This patch changes what a button doses: any change to it needs an independent verifier and the owner's OK before it
+  reaches `dev`.
 
 `build_trio.yml` applies them with `git apply ./patches/*`. When the weekly upstream sync makes a patch stop applying,
 `.github/workflows/patch_guard.yml` fails right after the sync and the build fails at "Customize Trio" (before anything
