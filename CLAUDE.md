@@ -28,6 +28,16 @@ build/signing issues — not to write app features.
   `schemaVersion` if the shape changes. It must never touch Trio Remote Control (`encrypted_data`, its shared secret), never
   bolus or enter carbs, and Trio's own checks must stay at least as strict as the contract. This patch changes dosing
   settings: any change to it needs an independent verifier and Michael's OK before it reaches `dev`.
+- `patches/0006-meal-buttons.patch` — two meal buttons on the home screen: each gives a fixed bolus and, once the pump
+  confirmed it, starts a temporary target, after a confirm screen, Face ID and a second check. Off by default; a button
+  without values is disabled, and the patch carries no values. Never weaken its rules: unknown data refuses, nothing is
+  retried, and the press is stored before the bolus is sent. Once the pump was called, every error counts as maybe given:
+  the press stays and blocks both buttons, because not every driver tells a lost answer from a refusal. This patch gives insulin: any change to it needs an
+  independent verifier and Michael's OK before it reaches `dev`. Keep its hunks clear of lines 0001-0005 add, because
+  `git apply --check` tests every patch against the unpatched file.
+  Every text it shows is a `MealButtonText` case with a Dutch translation in its own table `MealButtons.xcstrings`.
+  Every press leaves one Nightscout note, kept in a file until a 2xx answer; that queue only sends notes and must never
+  reach the pump or the result of a press.
 
 `build_trio.yml` applies them with `git apply ./patches/*`. When the weekly upstream sync makes a patch stop applying,
 `.github/workflows/patch_guard.yml` fails right after the sync and the build fails at "Customize Trio" (before anything
