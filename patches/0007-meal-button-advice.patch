@@ -3416,7 +3416,7 @@ index 000000000..4cbceb296
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
 new file mode 100644
-index 000000000..20b8acdf9
+index 000000000..e2a60aad8
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
 @@ -0,0 +1,254 @@
@@ -3529,7 +3529,7 @@ index 000000000..20b8acdf9
 +            encoding: .utf8
 +        )
 +        let start = try #require(app.range(of: "completeInterruptedSwitch()"))
-+        #expect(app[start.upperBound...].prefix(250).contains("resolve(SettingsAdviceService.self)?.refresh()"))
++        #expect(app[start.upperBound...].prefix(250).contains("\n                    _ = resolver.resolve(SettingsAdviceService.self)\n"))
 +
 +        let world = try await AdviceDiskWorld()
 +        let store = FileSettingsAdviceStateStore()

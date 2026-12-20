@@ -30,7 +30,8 @@ build/signing issues — not to write app features.
   settings: any change to it needs an independent verifier and Michael's OK before it reaches `dev`.
   Apply, Reject and Back to previous carry what the screen showed, and do nothing when something else waits by then. The
   state with the rate clock, the previous value and a record of the write is stored before the setting; `applied` is
-  reported only after the setting was read back from disk; the next start settles an unfinished write. Never write a
+  reported only after the setting was read back from disk. Creating the service settles an unfinished write, so `TrioApp`
+  creates it at the start, without `await`: the start must not wait for the pump. Never write a
   setting of this channel another way (`write` and `writeAndReadBack` in `SettingsAdviceService+Writing.swift`, in 0007).
   It also holds the calls into 0007 (the version check, the state, the service and the advice screen), so it compiles only
   together with 0006 and 0007.

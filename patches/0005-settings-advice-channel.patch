@@ -19,15 +19,15 @@ index a597e09e3..7aea0272b 100644
              let jsonData = try JSONSerialization.data(withJSONObject: userInfo)
              let encryptedMessage = try JSONDecoder().decode(EncryptedPushMessage.self, from: jsonData)
 diff --git a/Trio/Sources/Application/TrioApp.swift b/Trio/Sources/Application/TrioApp.swift
-index 7c4316638..c622494f7 100644
+index 7c4316638..2c210eb1a 100644
 --- a/Trio/Sources/Application/TrioApp.swift
 +++ b/Trio/Sources/Application/TrioApp.swift
 @@ -197,6 +197,8 @@ extension Notification.Name {
                      // Only load services after successful Core Data initialization
                      loadServices()
                      await resolver.resolve(TherapyProfileManager.self)?.completeInterruptedSwitch()
-+                    // Settles a write of an advice the app was stopped in.
-+                    await resolver.resolve(SettingsAdviceService.self)?.refresh()
++                    // Settles a write of an advice the app was stopped in. The start does not wait for it.
++                    _ = resolver.resolve(SettingsAdviceService.self)
  
                      // Clear the persistentHistory and the NSManagedObjects that are older than 90 days every time the app starts
                      cleanupOldData()
