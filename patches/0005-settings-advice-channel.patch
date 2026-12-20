@@ -6461,10 +6461,10 @@ index 000000000..cdf264f56
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..b1b66dade
+index 000000000..785a7b54b
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,360 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -6713,8 +6713,8 @@ index 000000000..b1b66dade
 +   record of the write, `pendingWrite`. The file is synced and read back. If that fails, the setting is not touched.
 +2. The setting, which is then read back **from disk**.
 +3. The state without the record. Only when that is on disk is the note posted. If that save fails, the record stays and the
-+   note waits for the next time the state can be saved. So a record that is found has not been reported, and an advice
-+   gets one result.
++   note waits for the next time the state can be saved. So `applied` is posted once for an advice, and no other result
++   follows it.
 +
 +When the setting is not on disk after step 2, the old value is put back in memory as well, the state goes back to what it
 +was, and the advice keeps waiting: the user is told that nothing was stored, without a note. `applied` is never reported
@@ -6745,6 +6745,8 @@ index 000000000..b1b66dade
 +  every settings screen. The read-back catches it when it happens before the read; after that the value counts as changed
 +  outside the channel.
 +- If the app stops between step 3 and the post, or the upload fails, there is no note.
++- If the pump or Trio refuses the write, and the state cannot be saved at that moment either, the note is posted but the
++  record is still on disk. If the app stops before the state is saved, the next start settles it and posts a second result.
 +- If step 3 fails, and the user changes that setting by hand before the state can be saved, the only result is `refused`
 +  (`conflict`), although the value was in effect for a while. The rate clock is used.
 +- A pump that never answers keeps the channel busy until the app is started again; that start settles the write. There

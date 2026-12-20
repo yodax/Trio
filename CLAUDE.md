@@ -30,7 +30,7 @@ build/signing issues — not to write app features.
   settings: any change to it needs an independent verifier and Michael's OK before it reaches `dev`.
   Apply, Reject and Back to previous carry what the screen showed, and do nothing when something else waits by then. The
   state with the rate clock, the previous value and a record of the write is stored before the setting; `applied` is
-  reported only after the setting was read back from disk and the record was removed on disk, so an advice gets one result.
+  reported only after the setting was read back from disk and the record was removed on disk, so no other result follows it.
   `SettingsAdviceLiveWriteTests` writes every setting on the app's own paths with the pump simulator: add a new setting
   there, because a stubbed store hid a crash once (`Broadcaster.notify` must be called on the queue it is given).
   Creating the service settles an unfinished write, so `TrioApp`
