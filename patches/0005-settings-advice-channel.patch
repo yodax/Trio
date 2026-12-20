@@ -57,10 +57,10 @@ index 4c595ff8e..acb5f5ab0 100644
              .listRowBackground(Color.chart)
 diff --git a/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift
 new file mode 100644
-index 000000000..8eadd626d
+index 000000000..958c67a4c
 --- /dev/null
 +++ b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceView.swift
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,269 @@
 +import AVFoundation
 +import SwiftUI
 +import Swinject
@@ -85,7 +85,7 @@ index 000000000..8eadd626d
 +
 +    var body: some View {
 +        Form {
-+            if let staged = service.state.staged {
++            if let staged = service.state.staged, !staged.message.isMealButton {
 +                Section(header: Text("Waiting for your answer")) {
 +                    Text(SettingsAdviceService.summary(of: staged))
 +                    Text("Expires \(Date(timeIntervalSince1970: staged.message.expiresAt).formatted(date: .abbreviated, time: .shortened))")
@@ -95,6 +95,10 @@ index 000000000..8eadd626d
 +                    Button("Reject", role: .destructive) { run { await service.reject() } }
 +                        .disabled(isWorking)
 +                }
++            }
++
++            SettingsAdviceMealButtonSections(service: service, isWorking: isWorking, authenticated: authenticated) {
++                run { await service.reject() }
 +            }
 +
 +            ForEach(service.state.pendingRestores) { restore in
@@ -224,8 +228,8 @@ index 000000000..8eadd626d
 +                HStack(alignment: .top, spacing: 8) {
 +                    Image(systemName: "slider.horizontal.3")
 +                    VStack(alignment: .leading, spacing: 2) {
-+                        Text("Settings advice").font(.subheadline).bold()
-+                        Text(SettingsAdviceService.summary(of: staged)).font(.footnote).multilineTextAlignment(.leading)
++                        Text(service.title(of: staged)).font(.subheadline).bold()
++                        Text(service.text(of: staged)).font(.footnote).multilineTextAlignment(.leading)
 +                    }
 +                    Spacer(minLength: 0)
 +                }
@@ -923,10 +927,10 @@ index 000000000..30a4dae81
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
 new file mode 100644
-index 000000000..05390edba
+index 000000000..cb8e3e502
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceReceipt.swift
-@@ -0,0 +1,691 @@
+@@ -0,0 +1,693 @@
 +import CryptoKit
 +import Foundation
 +
@@ -1587,7 +1591,9 @@ index 000000000..05390edba
 +            return .refused(.unsupported, SettingsAdviceHeader())
 +        }
 +        let header = SettingsAdviceHeader(json: json)
-+        guard header.schemaVersion == 1 else { return .refused(.unsupported, header) }
++        guard SettingsAdviceVersion(schemaVersion: header.schemaVersion, kind: header.change?.kind) != nil else {
++            return .refused(.unsupported, header)
++        }
 +        guard header.sid?.lowercased() == keys.sid else { return .refused(.sid, header) }
 +        guard let message = SettingsAdviceMessage(json: json), message.isWellFormed else {
 +            return .refused(.unsupported, header)
@@ -2090,10 +2096,10 @@ index 000000000..32fd4fdd9
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
 new file mode 100644
-index 000000000..b7ca9cb2d
+index 000000000..f6c27f29f
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService.swift
-@@ -0,0 +1,606 @@
+@@ -0,0 +1,643 @@
 +import Foundation
 +import Swinject
 +import UIKit
@@ -2122,12 +2128,17 @@ index 000000000..b7ca9cb2d
 +    let approvedBy: String?
 +    let reason: SettingsAdviceRefusal?
 +    let createdAt: Date
++    var schemaVersion = 1
++    /// Replaces `key from -> to` in the text.
++    var changeText: String? = nil
 +
 +    static let enteredBy = "trio-advice"
 +
 +    var text: String {
 +        var text = "advice \(adviceId) \(result.rawValue)"
-+        if let key {
++        if let changeText {
++            text += ": \(changeText)"
++        } else if let key {
 +            let from = from.flatMap(SettingsAdviceValue.init(json:))?.compactDescription ?? "?"
 +            let to = to.flatMap(SettingsAdviceValue.init(json:))?.compactDescription ?? "?"
 +            text += ": \(key) \(from) -> \(to)"
@@ -2139,7 +2150,7 @@ index 000000000..b7ca9cb2d
 +    /// The Nightscout treatment.
 +    func treatment(formatter: ISO8601DateFormatter) -> [String: Any] {
 +        let advice: [String: Any] = [
-+            "schemaVersion": 1,
++            "schemaVersion": schemaVersion,
 +            "adviceId": adviceId,
 +            "sid": sid ?? NSNull(),
 +            "result": result.rawValue,
@@ -2209,16 +2220,19 @@ index 000000000..b7ca9cb2d
 +    @Published private(set) var isPaired: Bool
 +
 +    private let access: SettingsAdviceSettingsAccess
++    /// Nil: no advice on a meal button is allowed.
++    let mealButtons: SettingsAdviceMealButtonAccess?
 +    private let keyStore: SettingsAdviceKeyStore
 +    private let stateStore: SettingsAdviceStateStore
-+    private let notes: SettingsAdviceNoteSink
-+    private let notifier: SettingsAdviceNotifier?
-+    private let clock: () -> Date
++    let notes: SettingsAdviceNoteSink
++    let notifier: SettingsAdviceNotifier?
++    let clock: () -> Date
 +    private let queue = RemoteCommandQueue()
 +    private var activeObserver: NSObjectProtocol?
 +
 +    init(
 +        access: SettingsAdviceSettingsAccess,
++        mealButtons: SettingsAdviceMealButtonAccess? = nil,
 +        keyStore: SettingsAdviceKeyStore,
 +        stateStore: SettingsAdviceStateStore,
 +        notes: SettingsAdviceNoteSink,
@@ -2226,6 +2240,7 @@ index 000000000..b7ca9cb2d
 +        clock: @escaping () -> Date = Date.init
 +    ) {
 +        self.access = access
++        self.mealButtons = mealButtons
 +        self.keyStore = keyStore
 +        self.stateStore = stateStore
 +        self.notes = notes
@@ -2239,6 +2254,7 @@ index 000000000..b7ca9cb2d
 +    convenience init(resolver: Resolver) {
 +        self.init(
 +            access: LiveSettingsAdviceAccess(resolver: resolver),
++            mealButtons: LiveSettingsAdviceMealButtonAccess(resolver: resolver),
 +            keyStore: KeychainSettingsAdviceKeyStore(),
 +            stateStore: FileSettingsAdviceStateStore(),
 +            notes: NightscoutSettingsAdviceNoteSink(resolver: resolver),
@@ -2260,11 +2276,11 @@ index 000000000..b7ca9cb2d
 +    private var now: TimeInterval { clock().timeIntervalSince1970 }
 +
 +    /// Runs `operation` after the operations before it, one at a time.
-+    private func serially(_ operation: @escaping () async throws -> Void) async throws {
++    func serially(_ operation: @escaping () async throws -> Void) async throws {
 +        try await queue.run(operation)
 +    }
 +
-+    @MainActor private func update(_ change: (inout SettingsAdviceState) -> Void) {
++    @MainActor func update(_ change: (inout SettingsAdviceState) -> Void) {
 +        var copy = state
 +        change(&copy)
 +        state = copy
@@ -2317,6 +2333,25 @@ index 000000000..b7ca9cb2d
 +        notifier?.clearStaged()
 +    }
 +
++    /// The checks made at receipt and again at Apply, by the rules of the advice's own version.
++    @MainActor private func check(_ message: SettingsAdviceMessage, pairedSid: String?) -> SettingsAdviceCheck {
++        switch SettingsAdviceVersion(schemaVersion: message.schemaVersion, kind: message.change.kind) {
++        case .settings:
++            return SettingsAdviceChecker.check(message, pairedSid: pairedSid, state: state, access: access, now: now)
++        case .mealButton:
++            return SettingsAdviceMealButtonRules.check(
++                message,
++                pairedSid: pairedSid,
++                state: state,
++                access: mealButtons,
++                fingerprints: access.settingsFingerprints(),
++                now: now
++            )
++        case nil:
++            return .refused(.unsupported)
++        }
++    }
++
 +    // MARK: - Receipt
 +
 +    /// Handles the `advice_data` of a remote notification.
@@ -2342,7 +2377,7 @@ index 000000000..b7ca9cb2d
 +            warning(.remote, "Settings advice refused at receipt: \(reason.rawValue)")
 +            post(.refused, header: header, reason: reason)
 +        case let .accepted(message):
-+            switch SettingsAdviceChecker.check(message, pairedSid: sid, state: state, access: access, now: now) {
++            switch check(message, pairedSid: sid) {
 +            case let .accepted(assessment):
 +                stage(message, assessment: assessment)
 +            case .expired:
@@ -2363,8 +2398,8 @@ index 000000000..b7ca9cb2d
 +        post(.staged, header: SettingsAdviceHeader(message))
 +        info(.remote, "Settings advice \(message.adviceId) staged")
 +        notifier?.notifyStaged(
-+            title: String(localized: "Settings advice"),
-+            body: Self.summary(of: staged)
++            title: title(of: staged),
++            body: text(of: staged)
 +        )
 +    }
 +
@@ -2395,7 +2430,7 @@ index 000000000..b7ca9cb2d
 +        let header = SettingsAdviceHeader(message)
 +        let pairedSid = keyStore.load()?.sid
 +
-+        switch SettingsAdviceChecker.check(message, pairedSid: pairedSid, state: state, access: access, now: now) {
++        switch check(message, pairedSid: pairedSid) {
 +        case .expired:
 +            post(.expired, header: header)
 +            update { $0.staged = nil }
@@ -2406,6 +2441,8 @@ index 000000000..b7ca9cb2d
 +            update { $0.staged = nil }
 +            notifier?.clearStaged()
 +            throw SettingsAdviceError.refused(reason)
++        case let .accepted(assessment) where message.isMealButton:
++            try applyMealButton(message, assessment: assessment)
 +        case let .accepted(assessment):
 +            guard let key = SettingsAdviceKey(rawValue: message.change.key) else { throw SettingsAdviceError.refused(.conflict) }
 +            let profileName = key.kind == .schedule ? access.activeProfileName : nil
@@ -2447,6 +2484,7 @@ index 000000000..b7ca9cb2d
 +                    previousRawPeakTime: peak?.rawPeakTime,
 +                    previousUseCustomPeakTime: peak?.useCustomPeakTime
 +                )
++                $0.mealButtons.lastChange = nil
 +                $0.staged = nil
 +            }
 +            notifier?.clearStaged()
@@ -2551,6 +2589,7 @@ index 000000000..b7ca9cb2d
 +        fresh.pairedAt = now
 +        fresh.anchors = anchors
 +        fresh.pendingRestores = state.pendingRestores
++        fresh.mealButtons.pendingRestores = state.mealButtons.pendingRestores
 +        // The rate limit counts across re-pairings.
 +        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
@@ -2590,9 +2629,11 @@ index 000000000..b7ca9cb2d
 +            }
 +            pending.append(SettingsAdviceRestore(id: restoreId, key: key, profileName: profileName, from: applied, to: anchor))
 +        }
++        let pendingMealButtons = state.mealButtons.pendingRestores + restoreMealButtons(sid: sid)
 +        keyStore.delete()
 +        var fresh = SettingsAdviceState()
 +        fresh.pendingRestores = pending
++        fresh.mealButtons.pendingRestores = pendingMealButtons
 +        fresh.lastAppliedAt = state.lastAppliedAt
 +        update { $0 = fresh }
 +        notifier?.clearStaged()
@@ -2654,14 +2695,14 @@ index 000000000..b7ca9cb2d
 +
 +    // MARK: - Notes
 +
-+    @MainActor private func post(
++    @MainActor func post(
 +        _ result: SettingsAdviceNote.Result,
 +        header: SettingsAdviceHeader,
 +        reason: SettingsAdviceRefusal? = nil,
 +        at date: Date? = nil
 +    ) {
 +        let isSchedule = header.change?.kind == SettingsAdviceKind.schedule.rawValue
-+        notes.post(SettingsAdviceNote(
++        var note = SettingsAdviceNote(
 +            adviceId: header.adviceId ?? "unknown",
 +            sid: header.sid ?? state.sid,
 +            result: result,
@@ -2673,7 +2714,9 @@ index 000000000..b7ca9cb2d
 +            approvedBy: header.approvedBy,
 +            reason: reason,
 +            createdAt: date ?? clock()
-+        ))
++        )
++        if header.schemaVersion == SettingsAdviceVersion.mealButton.rawValue { describeMealButton(&note) }
++        notes.post(note)
 +    }
 +
 +    @MainActor private func post(
@@ -2702,10 +2745,10 @@ index 000000000..b7ca9cb2d
 +}
 diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
 new file mode 100644
-index 000000000..68d39ce70
+index 000000000..2581c452c
 --- /dev/null
 +++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceState.swift
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,243 @@
 +import Foundation
 +
 +/// A valid advice waiting for Apply or Reject (§6).
@@ -2751,6 +2794,9 @@ index 000000000..68d39ce70
 +    var staged: SettingsAdviceStaged?
 +    var lastChange: SettingsAdviceLastChange?
 +    var pendingRestores: [SettingsAdviceRestore] = []
++    /// The last change and the waiting restores of the meal buttons. Their anchors, last applied values and the rate clock
++    /// are in the fields above.
++    var mealButtons = SettingsAdviceMealButtonState()
 +
 +    init() {}
 +
@@ -2766,6 +2812,8 @@ index 000000000..68d39ce70
 +        staged = try container.decodeIfPresent(SettingsAdviceStaged.self, forKey: .staged)
 +        lastChange = try container.decodeIfPresent(SettingsAdviceLastChange.self, forKey: .lastChange)
 +        pendingRestores = try container.decodeIfPresent([SettingsAdviceRestore].self, forKey: .pendingRestores) ?? []
++        mealButtons = try container.decodeIfPresent(SettingsAdviceMealButtonState.self, forKey: .mealButtons)
++            ?? SettingsAdviceMealButtonState()
 +    }
 +
 +    /// `autosens_max`, or `basal@<profile name>` for a schedule.
@@ -6119,10 +6167,10 @@ index 000000000..cdf264f56
 +}
 diff --git a/docs/advice-channel.md b/docs/advice-channel.md
 new file mode 100644
-index 000000000..a688adc07
+index 000000000..5badae8e7
 --- /dev/null
 +++ b/docs/advice-channel.md
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,294 @@
 +# Settings-advice channel (schemaVersion 1)
 +
 +Shipped as `patches/0005-settings-advice-channel.patch`. This is the Trio side of a channel through which a reviewed
@@ -6132,6 +6180,8 @@ index 000000000..a688adc07
 +
 +Both ends enforce every rule below. The sender checks them so that a refusal is visible before sending. **Trio's check
 +is the one that counts.** When the two disagree, Trio refuses.
++
++An advice on a meal button has `schemaVersion` 2 and its own rules: see `docs/advice-channel-meal-buttons.md`.
 +
 +The shared test vectors are in `TrioTests/SettingsAdviceTests/advice-vectors.json`; the sender runs the same file.
 +

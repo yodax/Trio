@@ -1,0 +1,2711 @@
+Settings advice for the meal buttons: the channel of 0005 may also propose a bolus or a target for a button of 0006.
+
+Fork-only patch (see CLAUDE.md), applied by build_trio.yml via `git apply ./patches/*` on top of 0001-0006 and guarded by
+.github/workflows/patch_guard.yml. It only adds files; 0005 has the calls to them, so 0005, 0006 and 0007 go together.
+Contract: docs/advice-channel-meal-buttons.md. This patch changes what a button doses: any change to it needs an
+independent verifier and the owner's OK before it reaches dev.
+
+diff --git a/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings b/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings
+new file mode 100644
+index 000000000..6c0e28bdf
+--- /dev/null
++++ b/Trio/Sources/Localizations/Main/SettingsAdviceMealButtons.xcstrings
+@@ -0,0 +1,455 @@
++{
++  "sourceLanguage" : "en",
++  "strings" : {
++    "%1$@, bolus: %2$@" : {
++      "comment" : "Meal button, old and new value",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@, bolus: %2$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@, bolus: %2$@"
++          }
++        }
++      }
++    },
++    "%1$@, temporary target: %2$@" : {
++      "comment" : "Meal button, old and new value",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@, temporary target: %2$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$@, tijdelijk doel: %2$@"
++          }
++        }
++      }
++    },
++    "Apply" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apply"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Toepassen"
++          }
++        }
++      }
++    },
++    "Back to previous" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Back to previous"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Terug naar vorige"
++          }
++        }
++      }
++    },
++    "Discard" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Discard"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Niet terugzetten"
++          }
++        }
++      }
++    },
++    "Expires %@" : {
++      "comment" : "Date and time",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Expires %@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Verloopt %@"
++          }
++        }
++      }
++    },
++    "From %1$@: %2$@" : {
++      "comment" : "Who approved the advice, the change",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "From %1$@: %2$@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Van %1$@: %2$@"
++          }
++        }
++      }
++    },
++    "Last applied advice" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Last applied advice"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Laatst toegepast advies"
++          }
++        }
++      }
++    },
++    "Not applied: %@" : {
++      "comment" : "Reason",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Not applied: %@"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Niet toegepast: %@"
++          }
++        }
++      }
++    },
++    "Off switches off this button only. It can be set again in the settings of the meal buttons." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Off switches off this button only. It can be set again in the settings of the meal buttons."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Uit schakelt alleen deze knop uit. Je kunt hem weer instellen bij de instellingen van de maaltijdknoppen."
++          }
++        }
++      }
++    },
++    "Reject" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reject"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Afwijzen"
++          }
++        }
++      }
++    },
++    "Restore after unpairing" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Restore after unpairing"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Terugzetten na ontkoppelen"
++          }
++        }
++      }
++    },
++    "Restores the value from before the last applied advice, if it still fits the hard maximum, max bolus, max IOB and the pump." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Restores the value from before the last applied advice, if it still fits the hard maximum, max bolus, max IOB and the pump."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Zet de waarde van vóór het laatst toegepaste advies terug, als die nog past bij het hard maximum, de maximale bolus, Max IOB en de pomp."
++          }
++        }
++      }
++    },
++    "Settings advice" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Settings advice"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Instellingenadvies"
++          }
++        }
++      }
++    },
++    "Waiting for your answer" : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Waiting for your answer"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wacht op je antwoord"
++          }
++        }
++      }
++    },
++    "off" : {
++      "comment" : "A bolus of 0",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "off"
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "uit"
++          }
++        }
++      }
++    },
++    "the advice has expired." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the advice has expired."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "het advies is verlopen."
++          }
++        }
++      }
++    },
++    "the advice is not valid (%@)." : {
++      "comment" : "Technical reason",
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the advice is not valid (%@)."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "het advies is niet geldig (%@)."
++          }
++        }
++      }
++    },
++    "the change is too large." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the change is too large."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de verandering is te groot."
++          }
++        }
++      }
++    },
++    "the last change through this channel was too recent." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the last change through this channel was too recent."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de vorige wijziging via dit kanaal is te kort geleden."
++          }
++        }
++      }
++    },
++    "the meal buttons are switched off, or this button is not set up." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the meal buttons are switched off, or this button is not set up."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de maaltijdknoppen staan uit, of deze knop is niet ingesteld."
++          }
++        }
++      }
++    },
++    "the pairing keys cannot be read now. Try again." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the pairing keys cannot be read now. Try again."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de koppelsleutels zijn nu niet te lezen. Probeer het opnieuw."
++          }
++        }
++      }
++    },
++    "the settings changed since this advice was made." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the settings changed since this advice was made."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de instellingen zijn veranderd sinds dit advies is gemaakt."
++          }
++        }
++      }
++    },
++    "the value does not fit the hard maximum, max bolus, max IOB or the pump." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "the value does not fit the hard maximum, max bolus, max IOB or the pump."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "de waarde past niet bij het hard maximum, de maximale bolus, Max IOB of de pomp."
++          }
++        }
++      }
++    },
++    "there is nothing to apply." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "there is nothing to apply."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "er is niets om toe te passen."
++          }
++        }
++      }
++    },
++    "this advice may not go in this direction." : {
++      "extractionState" : "manual",
++      "localizations" : {
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "this advice may not go in this direction."
++          }
++        },
++        "nl" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "dit advies mag niet in deze richting gaan."
++          }
++        }
++      }
++    }
++  },
++  "version" : "1.0"
++}
+diff --git a/Trio/Sources/Models/SettingsAdviceMealButtonText.swift b/Trio/Sources/Models/SettingsAdviceMealButtonText.swift
+new file mode 100644
+index 000000000..f3610da53
+--- /dev/null
++++ b/Trio/Sources/Models/SettingsAdviceMealButtonText.swift
+@@ -0,0 +1,69 @@
++import Foundation
++
++/// Every text of an advice on a meal button. The raw value is the English text and the key in
++/// `SettingsAdviceMealButtons.xcstrings`, as `MealButtonText` does for the buttons themselves.
++enum SettingsAdviceMealButtonText: String, CaseIterable, Sendable {
++    case title = "Settings advice"
++    case fromPerson = "From %1$@: %2$@"
++    case bolus = "%1$@, bolus: %2$@"
++    case target = "%1$@, temporary target: %2$@"
++    case off
++    case waiting = "Waiting for your answer"
++    case expires = "Expires %@"
++    case offDetail = "Off switches off this button only. It can be set again in the settings of the meal buttons."
++    case apply = "Apply"
++    case reject = "Reject"
++    case lastApplied = "Last applied advice"
++    case backToPrevious = "Back to previous"
++    case backToPreviousDetail =
++        "Restores the value from before the last applied advice, if it still fits the hard maximum, max bolus, max IOB and the pump."
++    case restore = "Restore after unpairing"
++    case discard = "Discard"
++
++    case notApplied = "Not applied: %@"
++    case expired = "the advice has expired."
++    case nothingToApply = "there is nothing to apply."
++    case keychain = "the pairing keys cannot be read now. Try again."
++    case notAllowed = "the meal buttons are switched off, or this button is not set up."
++    case conflict = "the settings changed since this advice was made."
++    case outOfBounds = "the value does not fit the hard maximum, max bolus, max IOB or the pump."
++    case direction = "this advice may not go in this direction."
++    case limit = "the change is too large."
++    case rate = "the last change through this channel was too recent."
++    case otherReason = "the advice is not valid (%@)."
++
++    static let table = "SettingsAdviceMealButtons"
++
++    /// The text in the app's language, with `arguments` in its `%@` places.
++    func callAsFunction(_ arguments: String...) -> String {
++        let format = Bundle.main.localizedString(forKey: rawValue, value: rawValue, table: Self.table)
++        return arguments.isEmpty ? format : String(format: format, arguments: arguments)
++    }
++}
++
++/// Why something was not applied, in the app's language.
++struct SettingsAdviceMealButtonFailure: LocalizedError {
++    let error: Error
++
++    var errorDescription: String? {
++        guard let error = error as? SettingsAdviceError else { return error.localizedDescription }
++        return SettingsAdviceMealButtonText.notApplied(Self.reason(error))
++    }
++
++    private static func reason(_ error: SettingsAdviceError) -> String {
++        switch error {
++        case .expired: return SettingsAdviceMealButtonText.expired()
++        case .nothingToApply: return SettingsAdviceMealButtonText.nothingToApply()
++        case .keychain: return SettingsAdviceMealButtonText.keychain()
++        case .refused(.notAllowed): return SettingsAdviceMealButtonText.notAllowed()
++        case .refused(.conflict): return SettingsAdviceMealButtonText.conflict()
++        case .refused(.outOfBounds): return SettingsAdviceMealButtonText.outOfBounds()
++        case .refused(.direction): return SettingsAdviceMealButtonText.direction()
++        case .refused(.limit): return SettingsAdviceMealButtonText.limit()
++        case .refused(.rate): return SettingsAdviceMealButtonText.rate()
++        case let .refused(reason): return SettingsAdviceMealButtonText.otherReason(reason.rawValue)
++        case .invalidCode,
++             .wrongNightscout: return error.localizedDescription
++        }
++    }
++}
+diff --git a/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceMealButtonSections.swift b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceMealButtonSections.swift
+new file mode 100644
+index 000000000..e57831c69
+--- /dev/null
++++ b/Trio/Sources/Modules/SettingsAdvice/SettingsAdviceMealButtonSections.swift
+@@ -0,0 +1,56 @@
++import SwiftUI
++
++/// The sections of the settings-advice screen for an advice on a meal button: the waiting one with Apply and Reject, "Back to
++/// previous", and the restores after unpairing.
++struct SettingsAdviceMealButtonSections: View {
++    @ObservedObject var service: SettingsAdviceService
++    let isWorking: Bool
++    /// Runs an action after Face ID or the passcode, and shows its error.
++    let authenticated: (@escaping @MainActor() async throws -> Void) -> Void
++    let reject: () -> Void
++
++    private typealias Texts = SettingsAdviceMealButtonText
++
++    var body: some View {
++        if let staged = service.state.staged, staged.message.isMealButton {
++            Section(
++                header: Text(Texts.waiting()),
++                footer: staged.message.change.to.numberValue == 0 ? Text(Texts.offDetail()) : nil
++            ) {
++                Text(service.text(of: staged))
++                Text(Texts.expires(
++                    Date(timeIntervalSince1970: staged.message.expiresAt).formatted(date: .abbreviated, time: .shortened)
++                ))
++                    .font(.footnote).foregroundStyle(.secondary)
++                Button(Texts.apply()) { run { try await service.apply() } }
++                    .disabled(isWorking)
++                Button(Texts.reject(), role: .destructive) { reject() }
++                    .disabled(isWorking)
++            }
++        }
++
++        ForEach(service.state.mealButtons.pendingRestores) { restore in
++            Section(header: Text(Texts.restore())) {
++                Text(service.text(restore.key, from: restore.from, to: restore.to))
++                Button(Texts.apply()) { run { try await service.applyMealButtonRestore(id: restore.id) } }
++                    .disabled(isWorking)
++                Button(Texts.discard(), role: .destructive) { service.discardMealButtonRestore(id: restore.id) }
++                    .disabled(isWorking)
++            }
++        }
++
++        if let change = service.revertibleMealButtonChange {
++            Section(header: Text(Texts.lastApplied()), footer: Text(Texts.backToPreviousDetail())) {
++                Text(service.text(change.key, from: change.previous, to: change.applied))
++                Button(Texts.backToPrevious()) { run { try await service.mealButtonBackToPrevious() } }
++                    .disabled(isWorking)
++            }
++        }
++    }
++
++    private func run(_ action: @escaping @MainActor() async throws -> Void) {
++        authenticated {
++            do { try await action() } catch { throw SettingsAdviceMealButtonFailure(error: error) }
++        }
++    }
++}
+diff --git a/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceMealButtonAccess.swift b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceMealButtonAccess.swift
+new file mode 100644
+index 000000000..504ea8df3
+--- /dev/null
++++ b/Trio/Sources/Services/SettingsAdvice/LiveSettingsAdviceMealButtonAccess.swift
+@@ -0,0 +1,30 @@
++import Foundation
++import LoopKit
++import Swinject
++
++/// Reads and writes through the access the meal buttons themselves use.
++final class LiveSettingsAdviceMealButtonAccess: SettingsAdviceMealButtonAccess, Injectable {
++    @Injected() private var settingsManager: SettingsManager!
++    @Injected() private var apsManager: APSManager!
++
++    private let buttons: MealButtonAccess
++
++    init(resolver: Resolver) {
++        buttons = LiveMealButtonAccess(resolver: resolver)
++        injectServices(resolver)
++    }
++
++    var units: GlucoseUnits { settingsManager.settings.units }
++
++    func settings() -> MealButtonSettings { buttons.settings() }
++
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?) { buttons.doseLimits() }
++
++    /// The same rounding, of the same number, as a press of the button.
++    func roundedBolus(_ bolus: Decimal) -> Decimal? {
++        guard let pump = apsManager.pumpManager else { return nil }
++        return Decimal(pump.roundToSupportedBolusVolume(units: Double(truncating: bolus as NSNumber))).rounded(scale: 3)
++    }
++
++    func writeSettings(_ settings: MealButtonSettings) { buttons.writeSettings(settings) }
++}
+diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceMealButtons.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceMealButtons.swift
+new file mode 100644
+index 000000000..394733809
+--- /dev/null
++++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceMealButtons.swift
+@@ -0,0 +1,287 @@
++import Foundation
++
++// The rules for an advice on the bolus or the target of one meal button (docs/advice-channel-meal-buttons.md, schemaVersion
++// 2). It can never press a button, give a bolus, switch the buttons on, or change a duration, a hard maximum or a limit of
++// the checks. The unit tests run every vector of TrioTests/SettingsAdviceTests/advice-vectors-v2.json against it.
++
++/// What a message may carry. Meal buttons have a version of their own, so that nothing changes for the other settings.
++enum SettingsAdviceVersion: Int, Sendable {
++    case settings = 1
++    case mealButton = 2
++
++    static let mealButtonKind = "mealButton"
++
++    /// Nil for an unknown version, and for a version and kind that do not belong together.
++    init?(schemaVersion: Int?, kind: String?) {
++        guard let version = schemaVersion.flatMap(SettingsAdviceVersion.init(rawValue:)),
++              (version == .mealButton) == (kind == Self.mealButtonKind)
++        else { return nil }
++        self = version
++    }
++}
++
++extension SettingsAdviceMessage {
++    var isMealButton: Bool { SettingsAdviceVersion(schemaVersion: schemaVersion, kind: change.kind) == .mealButton }
++}
++
++/// The keys, by the names the settings have in `TrioSettings`. Kept apart from `SettingsAdviceKey`, whose cases make up
++/// the settings fingerprint.
++enum SettingsAdviceMealButtonKey: String, Codable, Equatable, Sendable, CaseIterable {
++    case smallBolus = "mealButtonSmallBolus"
++    case smallTarget = "mealButtonSmallTarget"
++    case largeBolus = "mealButtonLargeBolus"
++    case largeTarget = "mealButtonLargeTarget"
++
++    var button: MealButton {
++        switch self {
++        case .smallBolus,
++             .smallTarget: return .small
++        case .largeBolus,
++             .largeTarget: return .large
++        }
++    }
++
++    var isBolus: Bool { self == .smallBolus || self == .largeBolus }
++
++    /// As named in the Nightscout note.
++    var noteUnits: String { isBolus ? "U" : "mg/dL" }
++
++    /// The value in `settings`; a bolus that is not set is 0. Nil for a target that is not set.
++    func value(in settings: MealButtonSettings) -> Decimal? {
++        let values = settings[button]
++        return (isBolus ? values.bolus ?? 0 : values.target)?.normalizedForAdvice
++    }
++
++    /// `settings` with only this value changed. A bolus of 0 is stored as not set.
++    func setting(_ value: Decimal, in settings: MealButtonSettings) -> MealButtonSettings {
++        var settings = settings
++        if isBolus {
++            settings[button].bolus = value == 0 ? nil : value
++        } else {
++            settings[button].target = value
++        }
++        return settings
++    }
++
++    func isMoreInsulin(from: Decimal, to: Decimal) -> Bool { isBolus ? to > from : to < from }
++
++    /// Whether `from` and the current value are the same at the step of the setting.
++    func matches(_ from: Decimal, _ current: Decimal) -> Bool {
++        SettingsAdviceBounds(min: 0, max: 1000, step: isBolus ? MealButtonRange.bolusStep : 1).sameAtPrecision(from, current)
++    }
++}
++
++/// The meal-button settings, and what their values are checked against. Nothing is kept from an earlier call.
++protocol SettingsAdviceMealButtonAccess: AnyObject {
++    /// The unit the user sees glucose in.
++    var units: GlucoseUnits { get }
++    func settings() -> MealButtonSettings
++    /// Nil when it cannot be read.
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?)
++    /// What the pump would deliver for `bolus`. Nil when there is no pump to ask.
++    func roundedBolus(_ bolus: Decimal) -> Decimal?
++    /// The same path as the settings screen of the buttons.
++    func writeSettings(_ settings: MealButtonSettings)
++}
++
++extension SettingsAdviceMealButtonAccess {
++    func value(_ key: SettingsAdviceMealButtonKey) -> Decimal? { key.value(in: settings()) }
++
++    func limits(for button: MealButton) -> SettingsAdviceMealButtonLimits {
++        let limits = doseLimits()
++        return SettingsAdviceMealButtonLimits(
++            hardMaximum: settings()[button].maxBolus,
++            maxBolus: limits.maxBolus,
++            maxIOB: limits.maxIOB,
++            roundedBolus: roundedBolus
++        )
++    }
++
++    /// Checks `value` against the limits of this moment and stores it; nothing else changes. Throws, with nothing changed,
++    /// when it does not fit. Nothing waits between the check and the write.
++    func write(_ key: SettingsAdviceMealButtonKey, _ value: Decimal) throws {
++        let fits = key.isBolus ? limits(for: key.button).fits(value) : MealButtonRange.target.contains(value)
++        guard fits else { throw SettingsAdviceError.refused(.outOfBounds) }
++        writeSettings(key.setting(value, in: settings()))
++        guard self.value(key) == value.normalizedForAdvice else { throw SettingsAdviceError.refused(.conflict) }
++    }
++}
++
++/// What a button's bolus has to fit.
++struct SettingsAdviceMealButtonLimits {
++    var hardMaximum: Decimal?
++    var maxBolus: Decimal?
++    var maxIOB: Decimal?
++    /// What the pump would deliver. Nil when there is no pump to ask.
++    var roundedBolus: (Decimal) -> Decimal?
++
++    /// 0, which is off, always fits. Any other amount is a multiple of 0.05 U within every limit, and one the pump gives
++    /// without rounding. A limit that cannot be read, or a pump that cannot be asked, refuses.
++    func fits(_ bolus: Decimal) -> Bool {
++        if bolus == 0 { return true }
++        let steps = bolus / MealButtonRange.bolusStep
++        guard MealButtonRange.bolus.contains(bolus), steps == steps.rounded(scale: 0),
++              let hardMaximum, let maxBolus, let maxIOB,
++              bolus <= hardMaximum, bolus <= maxBolus, bolus <= maxIOB
++        else { return false }
++        return roundedBolus(bolus) == bolus
++    }
++}
++
++struct SettingsAdviceMealButtonInput {
++    var key: String
++    var kind: String
++    /// `weekly` or `guard:<id>`.
++    var source: String
++    /// Nil when the buttons cannot be read.
++    var settings: MealButtonSettings?
++    var limits: SettingsAdviceMealButtonLimits?
++    var anchor: Decimal?
++    /// The value this channel last applied to the setting.
++    var lastApplied: Decimal?
++    /// Unix seconds of the last change applied through the channel, to any setting.
++    var lastAppliedAt: TimeInterval?
++    var now: TimeInterval
++    /// As sent. Nil when it is not a number.
++    var from: Decimal?
++    var to: Decimal?
++    /// The fingerprint does not match the advice.
++    var contextConflict = false
++}
++
++enum SettingsAdviceMealButtonRules {
++    /// U, for a bolus toward more insulin. Replaces the percentages.
++    static let bolusMoreMaximum = Decimal(5) / 10
++    /// mg/dL.
++    static let targetRange = MealButtonRange(min: 79, max: 99)
++
++    /// The checks run in the order of `SettingsAdviceRules.checkOrder`; the first that fails is the reason.
++    static func evaluate(_ input: SettingsAdviceMealButtonInput) -> SettingsAdviceRuleResult {
++        // not_allowed
++        guard let key = SettingsAdviceMealButtonKey(rawValue: input.key),
++              input.kind == SettingsAdviceVersion.mealButtonKind,
++              SettingsAdviceMessage.isValidSource(input.source),
++              let settings = input.settings, settings.isEnabled, let limits = input.limits,
++              let bolus = settings[key.button].bolus, bolus > 0,
++              let target = settings[key.button].target, target > 0,
++              let hardMaximum = settings[key.button].maxBolus, hardMaximum > 0,
++              let current = key.value(in: settings)
++        else { return .refused(.notAllowed) }
++
++        // conflict
++        guard !input.contextConflict, let from = input.from, let to = input.to, key.matches(from, current) else {
++            return .refused(.conflict)
++        }
++
++        // out_of_bounds
++        let isWithinBounds = key.isBolus ? limits.fits(to) : targetRange.contains(to) && to == to.rounded(scale: 0)
++        guard isWithinBounds else { return .refused(.outOfBounds) }
++
++        // direction
++        let isMore = key.isMoreInsulin(from: current, to: to)
++        guard to != current, !(isMore && input.source != "weekly") else { return .refused(.direction) }
++
++        // limit
++        let anchor = SettingsAdviceRules.effectiveAnchor(
++            current: .scalar(current),
++            anchor: input.anchor.map { .scalar($0.normalizedForAdvice) },
++            lastApplied: input.lastApplied.map { .scalar($0.normalizedForAdvice) }
++        )
++        let change = abs(to - current)
++        if key.isBolus {
++            if isMore, change > bolusMoreMaximum { return .refused(.limit) }
++        } else {
++            let percent = isMore ? SettingsAdviceRules.moreInsulinPercent : SettingsAdviceRules.lessInsulinPercent
++            guard change * 100 <= percent * current else { return .refused(.limit) }
++            guard case let .scalar(anchor) = anchor,
++                  abs(to - anchor) * 100 <= SettingsAdviceRules.cumulativePercent * anchor
++            else { return .refused(.limit) }
++        }
++
++        // rate
++        if let lastAppliedAt = input.lastAppliedAt {
++            let gap = isMore ? SettingsAdviceRules.moreInsulinMinGap : SettingsAdviceRules.lessInsulinMinGap
++            if input.now - lastAppliedAt < gap { return .refused(.rate) }
++        }
++
++        return .accepted(SettingsAdviceAssessment(
++            anchor: anchor,
++            towardMoreInsulin: isMore,
++            percentChanges: [((to - current) * 100 / current).rounded(scale: 1)],
++            setsCustomPeakTime: false
++        ))
++    }
++
++    /// The checks made at receipt and repeated at Apply, as `SettingsAdviceChecker.check` for the other settings.
++    static func check(
++        _ message: SettingsAdviceMessage,
++        pairedSid: String?,
++        state: SettingsAdviceState,
++        access: SettingsAdviceMealButtonAccess?,
++        fingerprints: Set<String>,
++        now: TimeInterval
++    ) -> SettingsAdviceCheck {
++        guard let pairedSid, pairedSid == message.sid.lowercased(), state.sid == pairedSid else { return .refused(.sid) }
++        guard now < message.expiresAt else { return .expired }
++
++        let change = message.change
++        let fingerprint = message.baseFingerprint.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
++        let result = evaluate(SettingsAdviceMealButtonInput(
++            key: change.key,
++            kind: change.kind,
++            source: message.source,
++            settings: access?.settings(),
++            limits: SettingsAdviceMealButtonKey(rawValue: change.key).flatMap { access?.limits(for: $0.button) },
++            anchor: state.anchors[change.key]?.scalar,
++            lastApplied: state.lastApplied[change.key]?.scalar,
++            lastAppliedAt: state.lastAppliedAt,
++            now: now,
++            from: change.from.numberValue,
++            to: change.to.numberValue,
++            contextConflict: !fingerprints.contains(fingerprint)
++        ))
++        switch result {
++        case let .accepted(assessment): return .accepted(assessment)
++        case let .refused(reason): return .refused(reason)
++        }
++    }
++}
++
++extension SettingsAdviceValue {
++    var scalar: Decimal? {
++        guard case let .scalar(value) = self else { return nil }
++        return value
++    }
++}
++
++/// The last change applied to a meal button, for "Back to previous". A bolus of 0 is off.
++struct SettingsAdviceMealButtonChange: Codable, Equatable, Sendable {
++    let adviceId: String
++    let key: SettingsAdviceMealButtonKey
++    let previous: Decimal
++    let applied: Decimal
++}
++
++/// A restore after unpairing that waits for Apply.
++struct SettingsAdviceMealButtonRestore: Codable, Equatable, Identifiable, Sendable {
++    let id: String
++    let key: SettingsAdviceMealButtonKey
++    let from: Decimal
++    let to: Decimal
++}
++
++/// The part of `SettingsAdviceState` with the keys of the meal buttons, apart from the rest so that a build without them
++/// still reads the stored state.
++struct SettingsAdviceMealButtonState: Codable, Equatable, Sendable {
++    /// Nil after a change to another setting: only the last change of the channel can be taken back.
++    var lastChange: SettingsAdviceMealButtonChange?
++    var pendingRestores: [SettingsAdviceMealButtonRestore] = []
++
++    init() {}
++
++    init(from decoder: Decoder) throws {
++        let container = try decoder.container(keyedBy: CodingKeys.self)
++        lastChange = try container.decodeIfPresent(SettingsAdviceMealButtonChange.self, forKey: .lastChange)
++        pendingRestores = try container.decodeIfPresent([SettingsAdviceMealButtonRestore].self, forKey: .pendingRestores) ?? []
++    }
++}
+diff --git a/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+MealButtons.swift b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+MealButtons.swift
+new file mode 100644
+index 000000000..abb01b319
+--- /dev/null
++++ b/Trio/Sources/Services/SettingsAdvice/SettingsAdviceService+MealButtons.swift
+@@ -0,0 +1,198 @@
++import Foundation
++
++/// Applying, taking back and restoring the value of a meal button. `SettingsAdviceService` does the rest: receipt, staging,
++/// the repeated checks, Reject and expiry are the same for every advice.
++@MainActor extension SettingsAdviceService {
++    /// Writes an advice that has just passed every check. The same steps as for the other settings.
++    func applyMealButton(_ message: SettingsAdviceMessage, assessment: SettingsAdviceAssessment) throws {
++        let header = SettingsAdviceHeader(message)
++        let key: SettingsAdviceMealButtonKey
++        let previous: Decimal
++        let to: Decimal
++        do {
++            guard let access = mealButtons,
++                  let adviceKey = SettingsAdviceMealButtonKey(rawValue: message.change.key),
++                  let current = access.value(adviceKey),
++                  let value = message.change.to.numberValue
++            else { throw SettingsAdviceError.refused(.conflict) }
++            try access.write(adviceKey, value)
++            (key, previous, to) = (adviceKey, current, value)
++        } catch {
++            let reason = Self.refusal(for: error)
++            warning(.remote, "Settings advice \(message.adviceId) not applied", error: error)
++            post(.refused, header: header, reason: reason)
++            update { $0.staged = nil }
++            notifier?.clearStaged()
++            throw SettingsAdviceError.refused(reason)
++        }
++        let appliedAt = clock()
++        update {
++            $0.anchors[key.rawValue] = assessment.anchor
++            $0.lastApplied[key.rawValue] = .scalar(to)
++            $0.lastAppliedAt = appliedAt.timeIntervalSince1970
++            $0.lastChange = nil
++            $0.mealButtons.lastChange = SettingsAdviceMealButtonChange(
++                adviceId: message.adviceId,
++                key: key,
++                previous: previous,
++                applied: to
++            )
++            $0.staged = nil
++        }
++        notifier?.clearStaged()
++        post(.applied, header: header, at: appliedAt)
++        info(.remote, "Settings advice \(message.adviceId) applied")
++    }
++
++    // MARK: - Back to previous
++
++    /// The last applied change, when its value is still the current one.
++    var revertibleMealButtonChange: SettingsAdviceMealButtonChange? {
++        guard let change = state.mealButtons.lastChange,
++              mealButtons?.value(change.key) == change.applied.normalizedForAdvice
++        else { return nil }
++        return change
++    }
++
++    /// Restores the value from before the last applied advice, also after off. No rate limit and no anchor moves, but the
++    /// value has to fit the limits and the pump of this moment; otherwise nothing changes. The caller has authenticated the
++    /// user.
++    func mealButtonBackToPrevious() async throws {
++        try await serially { @MainActor in
++            guard let change = self.revertibleMealButtonChange, let access = self.mealButtons else {
++                throw SettingsAdviceError.nothingToApply
++            }
++            try access.write(change.key, change.previous)
++            self.update {
++                if $0.sid != nil { $0.lastApplied[change.key.rawValue] = .scalar(change.previous) }
++                $0.mealButtons.lastChange = nil
++            }
++            self.postReverted(
++                adviceId: change.adviceId,
++                sid: self.state.sid,
++                change.key,
++                from: change.applied,
++                to: change.previous
++            )
++        }
++    }
++
++    // MARK: - Unpairing
++
++    /// Part of unpairing: puts the values this channel changed back to their anchor. Toward less insulin at once; the
++    /// returned ones wait for Apply, because they are more insulin or do not fit at this moment.
++    func restoreMealButtons(sid: String?) -> [SettingsAdviceMealButtonRestore] {
++        guard let access = mealButtons else { return [] }
++        var pending: [SettingsAdviceMealButtonRestore] = []
++        for key in SettingsAdviceMealButtonKey.allCases {
++            guard let applied = state.lastApplied[key.rawValue]?.scalar?.normalizedForAdvice,
++                  let anchor = state.anchors[key.rawValue]?.scalar?.normalizedForAdvice,
++                  anchor != applied, access.value(key) == applied
++            else { continue }
++            let restore = SettingsAdviceMealButtonRestore(id: UUID().uuidString.lowercased(), key: key, from: applied, to: anchor)
++            if !key.isMoreInsulin(from: applied, to: anchor) {
++                do {
++                    try access.write(key, anchor)
++                    postReverted(adviceId: restore.id, sid: sid, key, from: applied, to: anchor)
++                    continue
++                } catch {
++                    warning(.remote, "Settings advice: restoring \(key.rawValue) failed, waiting for Apply", error: error)
++                }
++            }
++            pending.append(restore)
++        }
++        return pending
++    }
++
++    /// Applies a restore that waits after unpairing, when the value has not changed since and the restored one fits. The
++    /// caller has authenticated the user.
++    func applyMealButtonRestore(id: String) async throws {
++        try await serially { @MainActor in
++            guard let restore = self.state.mealButtons.pendingRestores.first(where: { $0.id == id }),
++                  let access = self.mealButtons
++            else { throw SettingsAdviceError.nothingToApply }
++            guard access.value(restore.key) == restore.from else {
++                self.discardMealButtonRestore(id: id)
++                throw SettingsAdviceError.refused(.conflict)
++            }
++            try access.write(restore.key, restore.to)
++            self.discardMealButtonRestore(id: id)
++            self.postReverted(adviceId: id, sid: self.state.sid, restore.key, from: restore.from, to: restore.to)
++        }
++    }
++
++    func discardMealButtonRestore(id: String) {
++        update { $0.mealButtons.pendingRestores.removeAll { $0.id == id } }
++    }
++
++    // MARK: - Notes
++
++    private func postReverted(
++        adviceId: String,
++        sid: String?,
++        _ key: SettingsAdviceMealButtonKey,
++        from: Decimal,
++        to: Decimal
++    ) {
++        var note = SettingsAdviceNote(
++            adviceId: adviceId,
++            sid: sid,
++            result: .reverted,
++            key: key.rawValue,
++            from: .number(from),
++            to: .number(to),
++            approvedBy: nil,
++            reason: nil,
++            createdAt: clock()
++        )
++        describeMealButton(&note)
++        notes.post(note)
++    }
++
++    /// The version, the unit and a readable text for the note of a schemaVersion 2 advice.
++    func describeMealButton(_ note: inout SettingsAdviceNote) {
++        note.schemaVersion = SettingsAdviceVersion.mealButton.rawValue
++        guard let key = note.key.flatMap(SettingsAdviceMealButtonKey.init(rawValue:)) else { return }
++        note.units = key.noteUnits
++        note.changeText = text(key, from: note.from?.numberValue, to: note.to?.numberValue, arrow: "->")
++    }
++
++    // MARK: - Texts
++
++    func title(of staged: SettingsAdviceStaged) -> String {
++        staged.message.isMealButton ? SettingsAdviceMealButtonText.title() : String(localized: "Settings advice")
++    }
++
++    /// What the banner, the notification and the screen show.
++    func text(of staged: SettingsAdviceStaged) -> String {
++        let message = staged.message
++        guard message.isMealButton, let key = SettingsAdviceMealButtonKey(rawValue: message.change.key) else {
++            return Self.summary(of: staged)
++        }
++        let to = message.change.to.numberValue
++        var change = text(key, from: message.change.from.numberValue, to: to)
++        if to != 0, let percent = staged.percentChanges.first {
++            change += " (" + percent.formatted(.number.precision(.fractionLength(0 ... 1)).sign(strategy: .always())) + "%)"
++        }
++        return SettingsAdviceMealButtonText.fromPerson(message.approvedBy, change)
++    }
++
++    /// "Small meal, bolus: 0.4 U → 0.45 U". Glucose in the unit the user has; a bolus of 0 is "off".
++    func text(_ key: SettingsAdviceMealButtonKey, from: Decimal?, to: Decimal?, arrow: String = "→") -> String {
++        let units = mealButtons?.units ?? .mgdL
++        func shown(_ value: Decimal?) -> String {
++            guard let value else { return "?" }
++            if key.isBolus {
++                return value == 0 ? SettingsAdviceMealButtonText.off() : MealButtonText.units(value.formatted(.insulin))
++            }
++            return value.formatted(withUnits: units)
++        }
++        var values = [shown(from), shown(to)]
++        // A small step can look like no change in mmol/L.
++        if units == .mmolL, values[0] == values[1], from != to, let from, let to {
++            values = zip(values, [from, to]).map { "\($0) (\($1.formatted(withUnits: .mgdL)))" }
++        }
++        let label = key.isBolus ? SettingsAdviceMealButtonText.bolus : SettingsAdviceMealButtonText.target
++        return label(key.button.title, "\(values[0]) \(arrow) \(values[1])")
++    }
++}
+diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift
+new file mode 100644
+index 000000000..3c721f5bf
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonLiveTests.swift
+@@ -0,0 +1,355 @@
++import Combine
++import CoreData
++import Foundation
++import LoopKit
++import LoopKitUI
++import MockKit
++import MockKitUI
++import Swinject
++import Testing
++@testable import Trio
++
++private typealias Fixture = MealButtonFixture
++
++private final class StubSettings: SettingsManager {
++    var settings = TrioSettings()
++    var preferences = Preferences()
++    /// As the real one: a default when nothing is stored.
++    var pumpSettings = PumpSettings(insulinActionCurve: 10, maxBolus: 10, maxBasal: 2)
++    func updateInsulinCurve(_: InsulinType?) {}
++}
++
++private final class StubFiles: FileStorage {
++    var files: [String: Any] = [:]
++    func save<Value: JSON>(_ value: Value, as name: String) { files[name] = value }
++    func saveAsync<Value: JSON>(_ value: Value, as name: String) async { files[name] = value }
++    func retrieve<Value: JSON>(_ name: String, as _: Value.Type) -> Value? { files[name] as? Value }
++    func retrieveAsync<Value: JSON>(_ name: String, as _: Value.Type) async -> Value? { files[name] as? Value }
++    func retrieveRaw(_: String) -> RawJSON? { nil }
++    func retrieveRawAsync(_: String) async -> RawJSON? { nil }
++    func append<Value: JSON>(_: Value, to _: String) {}
++    func append<Value: JSON>(_: [Value], to _: String) {}
++    func append<Value: JSON, T: Equatable>(_: Value, to _: String, uniqBy _: KeyPath<Value, T>) {}
++    func append<Value: JSON, T: Equatable>(_: [Value], to _: String, uniqBy _: KeyPath<Value, T>) {}
++    func remove(_ name: String) { files[name] = nil }
++    func rename(_: String, to _: String) {}
++    func transaction(_ exec: (FileStorage) -> Void) { exec(self) }
++    func urlFor(file _: String) -> URL? { nil }
++    func parseOnFileSettingsToMgdL() -> Bool { false }
++}
++
++private final class StubIOB: IOBService {
++    var currentIOB: Decimal?
++    var iobPublisher: AnyPublisher<Decimal?, Never> { Just(currentIOB).eraseToAnyPublisher() }
++    let iobProjection: [IOBEntry] = []
++    func updateIOB() {}
++}
++
++private final class StubAPS: APSManager {
++    var pumpManager: PumpManagerUI?
++    var lastLoopDate = Date()
++    var isManualTempBasal = false
++    private(set) var boluses: [(amount: Double, isSMB: Bool)] = []
++
++    func enactBolus(amount: Double, isSMB: Bool, completion: ((BolusEnactmentResult) -> Void)?) async {
++        boluses.append((amount, isSMB))
++        completion?(.enacted(message: ""))
++    }
++
++    func heartbeat(date _: Date) {}
++    func markNextLoopUserInitiated() {}
++    let bluetoothManager: BluetoothStateManager? = nil
++    let pumpDisplayState = CurrentValueSubject<PumpDisplayState?, Never>(nil)
++    let pumpName = CurrentValueSubject<String, Never>("")
++    let isLooping = CurrentValueSubject<Bool, Never>(false)
++    let lastLoopDateSubject = PassthroughSubject<Date, Never>()
++    let bolusProgress = CurrentValueSubject<Decimal?, Never>(nil)
++    let pumpExpiresAtDate = CurrentValueSubject<Date?, Never>(nil)
++    let pumpActivatedAtDate = CurrentValueSubject<Date?, Never>(nil)
++    let isSuspended = false
++    func determineBasalSync() async throws {}
++    func simulateDetermineBasal(
++        simulatedCarbsAmount _: Decimal,
++        simulatedBolusAmount _: Decimal,
++        simulatedCarbsDate _: Date?
++    ) async -> Determination? { nil }
++    func roundBolus(amount: Decimal) -> Decimal { amount }
++    let lastError = CurrentValueSubject<Error?, Never>(nil)
++    func cancelBolus(_: ((Bool, String) -> Void)?) async {}
++    let iobFileDidUpdate = PassthroughSubject<Void, Never>()
++}
++
++private final class StubUnlock: UnlockManager {
++    /// Runs while Face ID shows.
++    var during: (() async throws -> Void)?
++    func unlock() async throws -> Bool {
++        try await during?()
++        return true
++    }
++}
++
++/// The advice channel and the meal buttons as the app connects them, on one set of settings and one simulated pump. Only the
++/// app's services under them are replaced.
++@Suite("Settings advice: meal buttons, live connection", .serialized) @MainActor struct SettingsAdviceMealButtonLiveTests {
++    let container = Container()
++    fileprivate let settings = StubSettings()
++    fileprivate let files = StubFiles()
++    fileprivate let aps = StubAPS()
++    fileprivate let unlock = StubUnlock()
++    let pump = MockPumpManager()
++    let advice: LiveSettingsAdviceMealButtonAccess
++    let sender = TestAdviceSender()
++    let notes = RecordingNoteSink()
++    let clock = TestClock(Date())
++    let service: SettingsAdviceService
++    let buttonNotes = RecordingMealButtonNotes()
++    let pressStore = InMemoryMealButtonPressStore()
++    let buttons: MealButtonService
++
++    init() async throws {
++        let stack = try await CoreDataStack.createForTests()
++        let context = stack.newTaskContext()
++        let app = TrioApp.makeResolver(adding: [TestAssembly(testContext: context), SilentAlerts(alerts: SpyAlertManager())])
++        let iob = StubIOB()
++        iob.currentIOB = 1
++        container.register(SettingsManager.self) { [settings] _ in settings }
++        container.register(FileStorage.self) { [files] _ in files }
++        container.register(IOBService.self) { _ in iob }
++        container.register(APSManager.self) { [aps] _ in aps }
++        container.register(UnlockManager.self) { [unlock] _ in unlock }
++        container.register(TempTargetsStorage.self) { _ in app.resolve(TempTargetsStorage.self)! }
++        container.register(AdjustmentManager.self) { _ in app.resolve(AdjustmentManager.self)! }
++
++        let now = Date()
++        settings.settings.mealButtons = FakeSettingsAdviceMealButtons.initial
++        settings.settings.dosingMode = .closed
++        settings.settings.smoothGlucose = false
++        settings.settings.units = .mmolL
++        settings.preferences.maxIOB = 6
++        pump.state.supportedBolusVolumes = (1 ... 200).map { Double($0) / 20 }
++        aps.pumpManager = pump
++        files.files[OpenAPS.Settings.settings] = PumpSettings(insulinActionCurve: 10, maxBolus: 5, maxBasal: 3)
++        files.files[OpenAPS.Settings.bgTargets] = BGTargets(units: .mgdL, userPreferredUnits: .mgdL, targets: [
++            BGTargetEntry(low: 110, high: 110, start: "00:00:00", offset: 0)
++        ])
++        files.files[OpenAPS.Monitor.iob] = [IOBEntry(
++            iob: 1,
++            activity: 0,
++            basaliob: 0,
++            bolusiob: 1,
++            netbasalinsulin: 0,
++            bolusinsulin: 1,
++            iobWithZeroTemp: nil,
++            lastBolusTime: nil,
++            lastTemp: nil,
++            time: now.addingTimeInterval(-60)
++        )]
++        try await context.perform {
++            for minutes in [1.0, 6] {
++                let row = GlucoseStored(context: context)
++                row.id = UUID()
++                row.date = now.addingTimeInterval(-minutes * 60)
++                row.glucose = 150
++            }
++            try context.save()
++        }
++
++        advice = LiveSettingsAdviceMealButtonAccess(resolver: container)
++        service = SettingsAdviceService(
++            access: FakeSettingsAdviceAccess(),
++            mealButtons: advice,
++            keyStore: InMemorySettingsAdviceKeyStore(),
++            stateStore: InMemorySettingsAdviceStateStore(),
++            notes: notes,
++            notifier: nil,
++            clock: { [clock] in clock.now }
++        )
++        buttons = MealButtonService(
++            access: LiveMealButtonAccess(resolver: container, contextProvider: { context }),
++            store: pressStore,
++            notes: buttonNotes,
++            sheetTimeout: 60
++        )
++        try await service.pair(with: #require(SettingsAdvicePairingCode.parse(sender.pairingLink())))
++    }
++
++    private func push(_ key: SettingsAdviceMealButtonKey, _ from: String, _ to: String) async throws {
++        // A fresh code each time.
++        clock.now += 30
++        var fields = sender.fields(issuedAt: clock.now.timeIntervalSince1970, change: [
++            "kind": "mealButton", "key": key.rawValue, "from": TestAdviceSender.number(from), "to": TestAdviceSender.number(to)
++        ])
++        fields["schemaVersion"] = 2
++        await service.handlePush(adviceData: try sender.seal(fields))
++    }
++
++    // MARK: A press that is open while the advice is applied
++
++    private static let changes: [(SettingsAdviceMealButtonKey, String, String, String)] = [
++        (.smallBolus, "0.4", "0.45", "changed"),
++        (.smallBolus, "0.4", "0.35", "changed"),
++        (.smallBolus, "0.4", "0", "not_set"),
++        (.smallTarget, "95", "90", "changed"),
++        (.smallTarget, "95", "99", "changed")
++    ]
++
++    @Test("Without an advice the press goes through, so that each test below shows its own cause") func control() async throws {
++        await buttons.press(.small)
++        await buttons.confirm()?.value
++        #expect(aps.boluses.map(\.amount) == [0.4])
++    }
++
++    @Test("Apply while the confirm screen shows: the press ends refused, without a bolus", arguments: changes) func openConfirm(
++        key: SettingsAdviceMealButtonKey,
++        from: String,
++        to: String,
++        reason: String
++    ) async throws {
++        try await push(key, from, to)
++        await buttons.press(.small)
++        guard case .confirming = buttons.phase else {
++            Issue.record("No confirm screen: \(buttons.phase)")
++            return
++        }
++        try await service.apply()
++        #expect(notes.results == ["staged", "applied"])
++        await buttons.confirm()?.value
++        #expect(aps.boluses.isEmpty)
++        #expect(pressStore.saved.isEmpty)
++        #expect(buttonNotes.results == ["blocked"])
++        #expect(buttonNotes.reasons == [reason])
++        // The refused press does not block a new one, which shows the new values.
++        buttons.sheetClosed()
++        await buttons.press(.small)
++        if to == "0" {
++            #expect(buttonNotes.reasons.last == "not_set")
++        } else if case let .confirming(plan) = buttons.phase {
++            #expect((key.isBolus ? plan.bolus : plan.target) == Fixture.decimal(to))
++        } else {
++            Issue.record("No confirm screen: \(buttons.phase)")
++        }
++        #expect(aps.boluses.isEmpty)
++    }
++
++    @Test("Apply while the press waits for Face ID: refused as well", arguments: changes) func duringFaceID(
++        key: SettingsAdviceMealButtonKey,
++        from: String,
++        to: String,
++        reason: String
++    ) async throws {
++        try await push(key, from, to)
++        unlock.during = { [service] in try await service.apply() }
++        await buttons.press(.small)
++        await buttons.confirm()?.value
++        #expect(notes.results == ["staged", "applied"])
++        #expect(aps.boluses.isEmpty)
++        #expect(buttonNotes.reasons == [reason])
++    }
++
++    @Test("Back to previous and a restore also refuse an open press") func openConfirmBack() async throws {
++        try await push(.smallBolus, "0.4", "0.35")
++        try await service.apply()
++        await buttons.press(.small)
++        try await service.mealButtonBackToPrevious()
++        await buttons.confirm()?.value
++        #expect(buttonNotes.reasons == ["changed"])
++        #expect(aps.boluses.isEmpty)
++    }
++
++    @Test("An advice for one button leaves an open press of the other alone") func otherButton() async throws {
++        try await push(.largeBolus, "0.8", "0.75")
++        await buttons.press(.small)
++        try await service.apply()
++        await buttons.confirm()?.value
++        #expect(aps.boluses.map(\.amount) == [0.4])
++    }
++
++    // MARK: Reading and writing
++
++    @Test("Of all settings of the app only the advised one changes", arguments: [
++        (SettingsAdviceMealButtonKey.smallBolus, "0.4", "0.45"), (.smallTarget, "95", "90"),
++        (.largeBolus, "0.8", "0"), (.largeTarget, "95", "99")
++    ]) func onlyOne(key: SettingsAdviceMealButtonKey, from: String, to: String) async throws {
++        settings.settings.mealButtonCooldown = 180
++        settings.settings.mealButtonSmallDuration = 50
++        var expected = settings.settings
++        let preferences = settings.preferences
++        switch key {
++        case .smallBolus: expected.mealButtonSmallBolus = Fixture.decimal(to)
++        case .smallTarget: expected.mealButtonSmallTarget = Fixture.decimal(to)
++        case .largeBolus: expected.mealButtonLargeBolus = nil
++        case .largeTarget: expected.mealButtonLargeTarget = Fixture.decimal(to)
++        }
++        try await push(key, from, to)
++        try await service.apply()
++        #expect(settings.settings == expected)
++        #expect(settings.preferences == preferences)
++        // And as stored and read again.
++        let data = try JSONEncoder().encode(settings.settings)
++        #expect(try JSONDecoder().decode(TrioSettings.self, from: data).mealButtons == expected.mealButtons)
++        let stored = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
++        #expect((stored[key.rawValue] == nil) == (to == "0"), "Off leaves the value out of the upload")
++    }
++
++    @Test("The keys are the names of the settings") func keys() throws {
++        let stored = try #require(
++            JSONSerialization.jsonObject(with: JSONEncoder().encode(settings.settings)) as? [String: Any]
++        )
++        for key in SettingsAdviceMealButtonKey.allCases { #expect(stored[key.rawValue] != nil, "\(key.rawValue)") }
++    }
++
++    @Test("Max bolus is the stored one, not the default, and max IOB the one of the loop") func limits() async throws {
++        files
++            .files[OpenAPS.Settings.settings] = PumpSettings(
++                insulinActionCurve: 10,
++                maxBolus: Fixture.decimal("0.4"),
++                maxBasal: 3
++            )
++        try await push(.smallBolus, "0.4", "0.45")
++        files.remove(OpenAPS.Settings.settings)
++        try await push(.smallBolus, "0.4", "0.45")
++        files.files[OpenAPS.Settings.settings] = PumpSettings(insulinActionCurve: 10, maxBolus: 5, maxBasal: 3)
++        settings.preferences.maxIOB = Fixture.decimal("0.4")
++        try await push(.smallBolus, "0.4", "0.45")
++        #expect(notes.notes.map(\.reason) == [.outOfBounds, .outOfBounds, .outOfBounds])
++    }
++
++    @Test("The pump rounds an advised bolus exactly as it rounds a press, for every amount") func rounding() async throws {
++        let press = LiveMealButtonAccess(resolver: container)
++        var accepted = 0
++        for increment in MockPumpManagerState.DeliverableIncrements.allCases {
++            pump.state.deliverableIncrements = increment
++            for amount in MealButtonRange.bolus.values(step: Fixture.decimal("0.05")) {
++                settings.settings.mealButtonSmallBolus = amount
++                let pressed = await press.snapshot(for: .small).pump?.roundedBolus
++                #expect(advice.roundedBolus(amount) == pressed, "\(increment) \(amount)")
++                if pressed == amount { accepted += 1 }
++            }
++        }
++        print("SETTINGS-ADVICE-ROUNDING: \(accepted) amounts given without rounding")
++        #expect(accepted > 0)
++        aps.pumpManager = nil
++        #expect(advice.roundedBolus(Fixture.decimal("0.4")) == nil)
++    }
++}
++
++/// What the app's own container makes.
++@Suite("Settings advice: meal-button wiring", .serialized) @MainActor struct SettingsAdviceMealButtonWiringTests {
++    @Test("The app's channel has the live access, on the app's own settings") func wiring() async throws {
++        let stack = try await CoreDataStack.createForTests()
++        let context = stack.newTaskContext()
++        let resolver = TrioApp.makeResolver(adding: [TestAssembly(testContext: context), SilentAlerts(alerts: SpyAlertManager())])
++        let service = try #require(resolver.resolve(SettingsAdviceService.self))
++        let access = try #require(service.mealButtons as? LiveSettingsAdviceMealButtonAccess)
++        let manager = try #require(resolver.resolve(SettingsManager.self))
++        #expect(access.settings() == manager.settings.mealButtons)
++        #expect(access.units == manager.settings.units)
++        var aps = try #require(resolver.resolve(APSManager.self))
++        aps.pumpManager = nil
++        #expect(access.roundedBolus(1) == nil)
++        aps.pumpManager = MockPumpManager()
++        #expect(access.roundedBolus(1) == 1)
++        // Nothing stays behind for the next test.
++        aps.pumpManager = nil
++    }
++}
+diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift
+new file mode 100644
+index 000000000..2542005ca
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/SettingsAdviceMealButtonTests.swift
+@@ -0,0 +1,981 @@
++import Foundation
++import Testing
++@testable import Trio
++
++private typealias Fixture = MealButtonFixture
++private typealias Key = SettingsAdviceMealButtonKey
++
++/// Meal-button settings in memory, with a pump that rounds down to a step.
++class FakeSettingsAdviceMealButtons: SettingsAdviceMealButtonAccess {
++    var current = FakeSettingsAdviceMealButtons.initial
++    var units = GlucoseUnits.mgdL
++    var maxBolus: Decimal? = 5
++    var maxIOB: Decimal? = 6
++    /// Nil: no pump.
++    var pumpStep: Decimal? = MealButtonFixture.decimal("0.05")
++    private(set) var written: [MealButtonSettings] = []
++
++    static var initial: MealButtonSettings {
++        var settings = MealButtonFixture.settings
++        settings.small.target = 95
++        settings.large.target = 95
++        return settings
++    }
++
++    func settings() -> MealButtonSettings { current }
++    func doseLimits() -> (maxBolus: Decimal?, maxIOB: Decimal?) { (maxBolus, maxIOB) }
++
++    func roundedBolus(_ bolus: Decimal) -> Decimal? {
++        pumpStep.map { step in
++            var quotient = bolus / step
++            var steps = Decimal()
++            NSDecimalRound(&steps, &quotient, 0, .down)
++            return steps * step
++        }
++    }
++
++    func writeSettings(_ settings: MealButtonSettings) {
++        written.append(settings)
++        current = settings
++    }
++}
++
++private final class RecordingNotifier: SettingsAdviceNotifier {
++    private(set) var staged: [(title: String, body: String)] = []
++    private(set) var cleared = 0
++    func notifyStaged(title: String, body: String) { staged.append((title, body)) }
++    func clearStaged() { cleared += 1 }
++}
++
++private final class MealButtonVectorsBundleToken {}
++
++/// The shared vector file for meal buttons, copied next to this file. The sender's tests run the same file.
++struct SettingsAdviceMealButtonVectorFile: Decodable {
++    struct Rules: Decodable {
++        let bolusMoreMaxU, bolusStepU, targetMin, targetMax, targetMorePct, targetLessPct, targetCumulativePct: Decimal
++        let moreInsulinMinGapS, lessInsulinMinGapS: TimeInterval
++    }
++
++    struct Setting: Decodable {
++        let key: String
++        let kind: String
++        let enabled: Bool
++        let bolus, target, hardMaximum, maxBolus, maxIOB, pumpStep: Decimal?
++    }
++
++    struct Change: Decodable {
++        let kind: String
++        let key: String
++        let from: SettingsAdviceJSON
++        let to: SettingsAdviceJSON
++    }
++
++    struct Expect: Decodable, Equatable {
++        let result: String
++        let reason: String?
++    }
++
++    struct Vector: Decodable {
++        let id: String
++        let desc: String
++        let setting: Setting
++        let current, anchor, lastApplied: Decimal?
++        let lastAppliedAt: TimeInterval?
++        let now: TimeInterval
++        let source: String
++        let change: Change
++        let expect: Expect
++        let phoneOnly: Bool?
++    }
++
++    let schemaVersion: Int
++    let checkOrder: [String]
++    let rules: Rules
++    let vectors: [Vector]
++
++    static func load() throws -> SettingsAdviceMealButtonVectorFile {
++        let bundle = Bundle(for: MealButtonVectorsBundleToken.self)
++        let url = try #require(bundle.url(forResource: "advice-vectors-v2", withExtension: "json"))
++        return try JSONDecoder().decode(SettingsAdviceMealButtonVectorFile.self, from: Data(contentsOf: url))
++    }
++}
++
++extension SettingsAdviceMealButtonVectorFile.Vector {
++    var access: FakeSettingsAdviceMealButtons {
++        let access = FakeSettingsAdviceMealButtons()
++        access.current.isEnabled = setting.enabled
++        // The other button keeps the values of the fixture, and must never matter.
++        let button: MealButton = setting.key.contains("Small") ? .small : .large
++        access.current[button].bolus = setting.bolus
++        access.current[button].target = setting.target
++        access.current[button].maxBolus = setting.hardMaximum
++        access.maxBolus = setting.maxBolus
++        access.maxIOB = setting.maxIOB
++        access.pumpStep = setting.pumpStep
++        return access
++    }
++
++    func input(_ access: FakeSettingsAdviceMealButtons) -> SettingsAdviceMealButtonInput {
++        SettingsAdviceMealButtonInput(
++            key: change.key,
++            kind: change.kind,
++            source: source,
++            settings: access.settings(),
++            limits: Key(rawValue: change.key).map { access.limits(for: $0.button) },
++            anchor: anchor,
++            lastApplied: lastApplied,
++            lastAppliedAt: lastAppliedAt,
++            now: now,
++            from: change.from.numberValue,
++            to: change.to.numberValue
++        )
++    }
++}
++
++@Suite("Settings advice: shared meal-button vectors") @MainActor struct SettingsAdviceMealButtonVectorTests {
++    private func expectation(_ result: SettingsAdviceRuleResult) -> SettingsAdviceMealButtonVectorFile.Expect {
++        switch result {
++        case .accepted: return .init(result: "staged", reason: nil)
++        case let .refused(reason): return .init(result: "refused", reason: reason.rawValue)
++        }
++    }
++
++    @Test("The file has 48 vectors with unique ids, and the rules use its numbers and order") func file() throws {
++        let file = try SettingsAdviceMealButtonVectorFile.load()
++        #expect(file.schemaVersion == SettingsAdviceVersion.mealButton.rawValue)
++        #expect(file.vectors.count == 48)
++        #expect(Set(file.vectors.map(\.id)).count == 48)
++        #expect(file.checkOrder == SettingsAdviceRules.checkOrder.map(\.rawValue))
++        #expect(file.rules.bolusMoreMaxU == SettingsAdviceMealButtonRules.bolusMoreMaximum)
++        #expect(file.rules.bolusStepU == MealButtonRange.bolusStep)
++        #expect(file.rules.targetMin == SettingsAdviceMealButtonRules.targetRange.min)
++        #expect(file.rules.targetMax == SettingsAdviceMealButtonRules.targetRange.max)
++        #expect(file.rules.targetMorePct == SettingsAdviceRules.moreInsulinPercent)
++        #expect(file.rules.targetLessPct == SettingsAdviceRules.lessInsulinPercent)
++        #expect(file.rules.targetCumulativePct == SettingsAdviceRules.cumulativePercent)
++        #expect(file.rules.moreInsulinMinGapS == SettingsAdviceRules.moreInsulinMinGap)
++        #expect(file.rules.lessInsulinMinGapS == SettingsAdviceRules.lessInsulinMinGap)
++    }
++
++    @Test("Every vector gives the expected result of the rules") func everyVector() throws {
++        let file = try SettingsAdviceMealButtonVectorFile.load()
++        var passed = 0
++        for vector in file.vectors {
++            if let key = Key(rawValue: vector.change.key) {
++                #expect(
++                    (key.value(in: vector.access.current) ?? 0) == (vector.current ?? 0),
++                    "\(vector.id): its own current value"
++                )
++            }
++            let result = expectation(SettingsAdviceMealButtonRules.evaluate(vector.input(vector.access)))
++            #expect(result == vector.expect, "\(vector.id) (\(vector.desc)): \(result)")
++            if result == vector.expect { passed += 1 }
++        }
++        print("SETTINGS-ADVICE-MEAL-BUTTON-VECTORS: \(passed)/\(file.vectors.count) passed")
++        #expect(passed == 48)
++    }
++
++    /// As a real message. Two vectors are refused before the rules see them: an unknown source and another kind.
++    @Test("Every vector as a received message; a staged one is applied, and only that value changes") func everyMessage() async throws {
++        let beforeTheRules = ["bad-source", "sb-wrong-kind"]
++        var staged = 0
++        for vector in try SettingsAdviceMealButtonVectorFile.load().vectors {
++            let world = try await MealButtonAdviceWorld(access: vector.access, now: vector.now) { state in
++                state.anchors[vector.setting.key] = vector.anchor.map { .scalar($0) }
++                state.lastApplied[vector.setting.key] = vector.lastApplied.map { .scalar($0) }
++                state.lastAppliedAt = vector.lastAppliedAt
++            }
++            let before = world.buttons.current
++            try await world.push(
++                kind: vector.change.kind,
++                vector.change.key,
++                try #require(vector.change.from.numberValue),
++                try #require(vector.change.to.numberValue),
++                source: vector.source
++            )
++            let note = try #require(world.notes.notes.first)
++            let expected = beforeTheRules.contains(vector.id) ? "unsupported" : vector.expect.reason
++            #expect(note.result.rawValue == vector.expect.result, "\(vector.id)")
++            #expect(note.reason?.rawValue == expected, "\(vector.id)")
++            #expect(world.buttons.written.isEmpty, "\(vector.id): nothing is written before Apply")
++            guard vector.expect.result == "staged" else { continue }
++            staged += 1
++            try await world.service.apply()
++            let key = try #require(Key(rawValue: vector.change.key))
++            let to = try #require(vector.change.to.numberValue)
++            #expect(world.buttons.current == key.setting(to, in: before), "\(vector.id)")
++            #expect(key.value(in: world.buttons.current) == to, "\(vector.id)")
++            #expect(world.buttons.written.count == 1, "\(vector.id)")
++        }
++        #expect(staged == 18)
++    }
++}
++
++/// A paired channel with meal buttons in memory. The state goes through its stored form.
++@MainActor final class MealButtonAdviceWorld {
++    let sender = TestAdviceSender()
++    let clock: TestClock
++    let access = FakeSettingsAdviceAccess()
++    let buttons: FakeSettingsAdviceMealButtons
++    let keyStore = InMemorySettingsAdviceKeyStore()
++    let stateStore = InMemorySettingsAdviceStateStore()
++    let notes = RecordingNoteSink()
++    fileprivate let notifier = RecordingNotifier()
++    private(set) var service: SettingsAdviceService!
++    private var pushes = 0.0
++
++    init(
++        access buttons: FakeSettingsAdviceMealButtons = FakeSettingsAdviceMealButtons(),
++        now: TimeInterval = 1_800_000_000,
++        _ change: (inout SettingsAdviceState) -> Void = { _ in }
++    ) async throws {
++        self.buttons = buttons
++        clock = TestClock(Date(timeIntervalSince1970: now))
++        restart()
++        try await pair()
++        change(&stateStore.state)
++        try relaunch()
++    }
++
++    var now: TimeInterval { clock.now.timeIntervalSince1970 }
++
++    func pair() async throws {
++        try await service.pair(with: #require(SettingsAdvicePairingCode.parse(sender.pairingLink())))
++    }
++
++    /// The app starts again with what it stored, as JSON.
++    func relaunch() throws {
++        let stored = stateStore.state
++        let read = try JSONDecoder().decode(SettingsAdviceState.self, from: JSONEncoder().encode(stored))
++        #expect(read == stored, "The stored state reads back the same")
++        stateStore.state = read
++        restart()
++    }
++
++    private func restart() {
++        service = SettingsAdviceService(
++            access: access,
++            mealButtons: buttons,
++            keyStore: keyStore,
++            stateStore: stateStore,
++            notes: notes,
++            notifier: notifier,
++            clock: { [clock] in clock.now }
++        )
++    }
++
++    func later(days: Double) { clock.now += days * 86400 }
++
++    /// Each push is half a minute after the last, for a fresh code.
++    func push(
++        version: Any = 2,
++        kind: String = "mealButton",
++        _ key: String,
++        _ from: Decimal,
++        _ to: Decimal,
++        source: String = "weekly",
++        fingerprint: String = FakeSettingsAdviceAccess.fingerprint
++    ) async throws {
++        pushes += 1
++        if pushes > 1 { clock.now += 30 }
++        var fields = sender.fields(issuedAt: now, fingerprint: fingerprint, change: [
++            "kind": kind, "key": key, "from": from as NSDecimalNumber, "to": to as NSDecimalNumber
++        ], source: source)
++        fields["schemaVersion"] = version
++        await service.handlePush(adviceData: try sender.seal(fields))
++    }
++
++    fileprivate func push(_ key: Key, _ from: String, _ to: String, source: String = "weekly") async throws {
++        try await push(key.rawValue, Fixture.decimal(from), Fixture.decimal(to), source: source)
++    }
++
++    fileprivate func applied(_ key: Key, _ from: String, _ to: String) async throws {
++        try await push(key, from, to)
++        try await service.apply()
++    }
++
++    /// An advice of version 1: autosens_max 1.2 → 1.1.
++    func pushSetting() async throws {
++        pushes += 1
++        if pushes > 1 { clock.now += 30 }
++        await service.handlePush(adviceData: try sender.seal(sender.fields(issuedAt: now)))
++    }
++
++    var reasons: [SettingsAdviceRefusal?] { notes.notes.map(\.reason) }
++}
++
++@Suite("Settings advice: meal buttons") @MainActor struct SettingsAdviceMealButtonTests {
++    // MARK: Version and kind
++
++    @Test("Only version 2 with mealButton, and version 1 with anything else, pass the version check") func versions() async throws {
++        let cases: [(version: Any, kind: String, key: String, reason: SettingsAdviceRefusal?)] = [
++            (2, "mealButton", "mealButtonSmallBolus", nil),
++            (1, "mealButton", "mealButtonSmallBolus", .unsupported),
++            (2, "preference", "mealButtonSmallBolus", .unsupported),
++            (2, "preference", "autosens_max", .unsupported),
++            (2, "schedule", "basal", .unsupported),
++            (2, "pump", "maxBasal", .unsupported),
++            (2, "MealButton", "mealButtonSmallBolus", .unsupported),
++            (2, "", "mealButtonSmallBolus", .unsupported),
++            (3, "mealButton", "mealButtonSmallBolus", .unsupported),
++            (0, "mealButton", "mealButtonSmallBolus", .unsupported),
++            (-2, "mealButton", "mealButtonSmallBolus", .unsupported),
++            ("2", "mealButton", "mealButtonSmallBolus", .unsupported),
++            (2.5, "mealButton", "mealButtonSmallBolus", .unsupported),
++            (NSNull(), "mealButton", "mealButtonSmallBolus", .unsupported),
++            // As before this version existed.
++            (1, "preference", "mealButtonSmallBolus", .notAllowed),
++            (1, "other", "autosens_max", .notAllowed),
++            (3, "preference", "autosens_max", .unsupported),
++            (2, "mealButton", "autosens_max", .notAllowed)
++        ]
++        for (version, kind, key, reason) in cases {
++            let world = try await MealButtonAdviceWorld()
++            let comment: Comment = "\(version) \(kind) \(key)"
++            try await world.push(version: version, kind: kind, key, Fixture.decimal("0.4"), Fixture.decimal("0.35"))
++            #expect(world.reasons == [reason], comment)
++            #expect((world.service.state.staged != nil) == (reason == nil), comment)
++            let isVersion2 = (version as? Int) == 2
++            #expect(world.notes.notes.first?.schemaVersion == (isVersion2 ? 2 : 1), comment)
++        }
++    }
++
++    @Test(
++        "Apply checks version and kind again",
++        arguments: [(1, "mealButton"), (2, "preference"), (3, "mealButton")]
++    ) func versionsAtApply(
++        version: Int,
++        kind: String
++    ) async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.push(.smallBolus, "0.4", "0.35")
++        var json = try #require(
++            JSONSerialization
++                .jsonObject(with: JSONEncoder().encode(world.stateStore.state)) as? [String: Any]
++        )
++        var staged = try #require(json["staged"] as? [String: Any])
++        var message = try #require(staged["message"] as? [String: Any])
++        var change = try #require(message["change"] as? [String: Any])
++        change["kind"] = kind
++        message["change"] = change
++        message["schemaVersion"] = version
++        staged["message"] = message
++        json["staged"] = staged
++        world.stateStore.state = try JSONDecoder()
++            .decode(SettingsAdviceState.self, from: JSONSerialization.data(withJSONObject: json))
++        try world.relaunch()
++        await #expect(throws: SettingsAdviceError.refused(.unsupported)) { try await world.service.apply() }
++        #expect(world.buttons.written.isEmpty)
++        #expect(world.access.writes.isEmpty)
++    }
++
++    @Test("Without access to the meal buttons nothing is allowed") func noAccess() async throws {
++        let world = try await MealButtonAdviceWorld()
++        let service = SettingsAdviceService(
++            access: world.access,
++            keyStore: world.keyStore,
++            stateStore: world.stateStore,
++            notes: world.notes,
++            notifier: nil,
++            clock: { world.clock.now }
++        )
++        var fields = world.sender.fields(issuedAt: world.now, change: [
++            "kind": "mealButton", "key": "mealButtonSmallBolus", "from": TestAdviceSender.number("0.4"), "to": 0
++        ])
++        fields["schemaVersion"] = 2
++        await service.handlePush(adviceData: try world.sender.seal(fields))
++        #expect(world.reasons == [.notAllowed])
++    }
++
++    @Test("A value that is not a number is a conflict") func notANumber() async throws {
++        let current = TestAdviceSender.number("0.4")
++        let cases: [(Any, Any)] = [("0.4", 0.35), (current, "0"), (current, NSNull()), (current, [[0, 1]])]
++        for (from, to) in cases {
++            let world = try await MealButtonAdviceWorld()
++            var fields = world.sender.fields(issuedAt: world.now, change: [
++                "kind": "mealButton", "key": "mealButtonSmallBolus", "from": from, "to": to
++            ])
++            fields["schemaVersion"] = 2
++            await world.service.handlePush(adviceData: try world.sender.seal(fields))
++            #expect(world.reasons == [.conflict], "\(from) \(to)")
++        }
++    }
++
++    // MARK: Rules the vectors leave open
++
++    @Test("What cannot be read refuses every bolus but off; a target needs neither pump nor limits") func unknown() async throws {
++        let causes: [(String, (FakeSettingsAdviceMealButtons) -> Void)] = [
++            ("no pump", { $0.pumpStep = nil }),
++            ("max bolus", { $0.maxBolus = nil }),
++            ("max IOB", { $0.maxIOB = nil })
++        ]
++        for (cause, change) in causes {
++            for (to, reason) in [("0.45", SettingsAdviceRefusal.outOfBounds), ("0.35", .outOfBounds), ("0", nil)] {
++                let world = try await MealButtonAdviceWorld()
++                change(world.buttons)
++                try await world.push(.smallBolus, "0.4", to)
++                #expect(world.reasons == [reason], "\(cause) \(to)")
++            }
++            let world = try await MealButtonAdviceWorld()
++            change(world.buttons)
++            try await world.push(.smallTarget, "95", "94")
++            #expect(world.reasons == [nil], "\(cause) target")
++        }
++    }
++
++    @Test("Not even a trace above the step, the hard maximum or 0 passes") func exact() async throws {
++        for to in ["0.4500000001", "0.0000001", "1.2000000001", "0.025", "0.01"] {
++            let world = try await MealButtonAdviceWorld()
++            try await world.push(.smallBolus, "0.4", to)
++            #expect(world.reasons == [.outOfBounds], "\(to)")
++        }
++    }
++
++    @Test("A pump with a finer step does not allow a finer advice, nor a finer value back") func finerPump() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.pumpStep = Fixture.decimal("0.01")
++        for to in ["0.42", "0.38", "0.425"] {
++            try await world.push(.smallBolus, "0.4", to)
++            #expect(world.notes.notes.last?.reason == .outOfBounds, "\(to)")
++        }
++    }
++
++    @Test("A hard maximum above the fixed top of the buttons does not raise the top") func fixedTop() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.current.small.bolus = 2
++        world.buttons.current.small.maxBolus = 3
++        try await world.push(.smallBolus, "2", "2.05")
++        #expect(world.reasons == [.outOfBounds])
++    }
++
++    @Test("A stored bolus of 0 is off, as one that is not set") func storedZero() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.current.small.bolus = 0
++        try await world.push(.smallBolus, "0", "0.3")
++        try await world.push(.smallTarget, "95", "96")
++        #expect(world.reasons == [.notAllowed, .notAllowed])
++    }
++
++    @Test("Another settings fingerprint is a conflict, after not_allowed") func fingerprint() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.push("mealButtonSmallBolus", Fixture.decimal("0.4"), 0, fingerprint: "ffffffffffffffff")
++        world.buttons.current.isEnabled = false
++        try await world.push("mealButtonSmallBolus", Fixture.decimal("0.4"), 0, fingerprint: "ffffffffffffffff")
++        #expect(world.reasons == [.conflict, .notAllowed])
++    }
++
++    // MARK: Staging
++
++    @Test("A valid advice is staged with a notification and a note, and nothing is written") func staged() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.push(.smallBolus, "0.4", "0.45")
++        #expect(world.buttons.written.isEmpty)
++        #expect(world.notifier.staged.count == 1)
++        let staged = try #require(world.service.state.staged)
++        #expect(world.notifier.staged.first?.title == world.service.title(of: staged))
++        #expect(world.notifier.staged.first?.body == world.service.text(of: staged))
++        let note = try #require(world.notes.notes.first)
++        let treatment = note.treatment(formatter: ISO8601DateFormatter())
++        let advice = try #require(treatment["trioAdvice"] as? [String: Any])
++        #expect(Set(advice.keys) == [
++            "schemaVersion", "adviceId", "sid", "result", "key", "profile", "units", "from", "to", "approvedBy", "reason"
++        ])
++        #expect(advice["schemaVersion"] as? Int == 2)
++        #expect(advice["key"] as? String == "mealButtonSmallBolus")
++        #expect(advice["units"] as? String == "U")
++        #expect(advice["profile"] is NSNull)
++        #expect(advice["from"] as? NSDecimalNumber == TestAdviceSender.number("0.4"))
++        #expect(advice["to"] as? NSDecimalNumber == TestAdviceSender.number("0.45"))
++        #expect(JSONSerialization.isValidJSONObject(treatment))
++    }
++
++    @Test("A newer advice of either version supersedes the other") func supersede() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.pushSetting()
++        try await world.push(.smallBolus, "0.4", "0.35")
++        try await world.pushSetting()
++        #expect(world.notes.results == ["staged", "superseded", "staged", "superseded", "staged"])
++        #expect(world.notes.notes.map(\.schemaVersion) == [1, 1, 2, 2, 1])
++        #expect(world.service.state.staged?.message.isMealButton == false)
++    }
++
++    @Test("Reject, expiry and unpairing end a staged advice without a write") func endings() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.push(.smallBolus, "0.4", "0")
++        await world.service.reject()
++        try await world.push(.smallBolus, "0.4", "0")
++        world.later(days: 2)
++        await #expect(throws: SettingsAdviceError.expired) { try await world.service.apply() }
++        try await world.push(.smallBolus, "0.4", "0")
++        await world.service.unpair()
++        #expect(world.notes.results == ["staged", "rejected", "staged", "expired", "staged", "superseded"])
++        #expect(world.notes.notes.allSatisfy { $0.schemaVersion == 2 && $0.units == "U" })
++        #expect(world.buttons.written.isEmpty)
++    }
++
++    // MARK: Apply
++
++    @Test("Apply writes only that value and keeps the anchor and the rate clock", arguments: [
++        (SettingsAdviceMealButtonKey.smallBolus, "0.4", "0.45"), (.largeBolus, "0.8", "0.1"),
++        (.smallTarget, "95", "90"), (.largeTarget, "95", "99")
++    ]) func apply(key: SettingsAdviceMealButtonKey, from: String, to: String) async throws {
++        let world = try await MealButtonAdviceWorld()
++        #expect(world.service.state.anchors[key.rawValue] == nil, "Pairing knows nothing of the buttons")
++        let before = world.buttons.current
++        try await world.push(key, from, to)
++        world.later(days: 0.5)
++        try world.relaunch()
++        try await world.service.apply()
++        #expect(world.buttons.current == key.setting(Fixture.decimal(to), in: before))
++        #expect(world.buttons.current != before)
++        #expect(world.access.writes.isEmpty)
++        let state = world.service.state
++        #expect(state.anchors[key.rawValue] == .scalar(Fixture.decimal(from)))
++        #expect(state.lastApplied[key.rawValue] == .scalar(Fixture.decimal(to)))
++        #expect(state.lastAppliedAt == world.now)
++        #expect(state.staged == nil)
++        #expect(world.notes.results == ["staged", "applied"])
++        #expect(world.notes.notes.last?.createdAt == world.clock.now)
++        #expect(world.notifier.cleared > 0)
++    }
++
++    @Test("Apply checks everything again, against that moment") func applyChecksAgain() async throws {
++        let causes: [(String, SettingsAdviceRefusal, (MealButtonAdviceWorld) -> Void)] = [
++            ("changed by hand", .conflict, { $0.buttons.current.small.bolus = Fixture.decimal("0.55") }),
++            ("fingerprint", .conflict, { $0.access.fingerprints = ["0000000000000000"] }),
++            ("hard maximum", .outOfBounds, { $0.buttons.current.small.maxBolus = Fixture.decimal("0.4") }),
++            ("max bolus", .outOfBounds, { $0.buttons.maxBolus = Fixture.decimal("0.4") }),
++            ("max IOB", .outOfBounds, { $0.buttons.maxIOB = Fixture.decimal("0.4") }),
++            ("max bolus unknown", .outOfBounds, { $0.buttons.maxBolus = nil }),
++            ("max IOB unknown", .outOfBounds, { $0.buttons.maxIOB = nil }),
++            ("another pump", .outOfBounds, { $0.buttons.pumpStep = Fixture.decimal("0.1") }),
++            ("no pump", .outOfBounds, { $0.buttons.pumpStep = nil }),
++            ("switched off", .notAllowed, { $0.buttons.current.isEnabled = false }),
++            ("bolus cleared", .notAllowed, { $0.buttons.current.small.bolus = nil }),
++            ("target cleared", .notAllowed, { $0.buttons.current.small.target = nil }),
++            ("hard maximum cleared", .notAllowed, { $0.buttons.current.small.maxBolus = nil })
++        ]
++        for (cause, reason, change) in causes {
++            let world = try await MealButtonAdviceWorld()
++            try await world.push(.smallBolus, "0.4", "0.45")
++            change(world)
++            await #expect(throws: SettingsAdviceError.refused(reason), "\(cause)") { try await world.service.apply() }
++            #expect(world.buttons.written.isEmpty, "\(cause)")
++            #expect(world.notes.results == ["staged", "refused"], "\(cause)")
++            #expect(world.notes.notes.last?.reason == reason, "\(cause)")
++            #expect(world.service.state.staged == nil, "\(cause)")
++            #expect(world.service.state.lastAppliedAt == nil, "\(cause)")
++            #expect(world.service.state.lastApplied.isEmpty, "\(cause)")
++        }
++    }
++
++    @Test("Apply checks the rate again") func applyRate() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.push(.smallBolus, "0.4", "0.45")
++        world.stateStore.state.lastAppliedAt = world.now - 5 * 86400
++        try world.relaunch()
++        await #expect(throws: SettingsAdviceError.refused(.rate)) { try await world.service.apply() }
++        #expect(world.buttons.written.isEmpty)
++    }
++
++    @Test("A write that does not last is refused") func lostWrite() async throws {
++        final class Forgetful: FakeSettingsAdviceMealButtons {
++            override func writeSettings(_: MealButtonSettings) {}
++        }
++        let world = try await MealButtonAdviceWorld(access: Forgetful())
++        try await world.push(.smallBolus, "0.4", "0.45")
++        await #expect(throws: SettingsAdviceError.refused(.conflict)) { try await world.service.apply() }
++        #expect(world.service.state.lastAppliedAt == nil)
++        #expect(world.notes.results == ["staged", "refused"])
++        #expect(world.service.state.staged == nil)
++        #expect(world.notifier.cleared > 0)
++    }
++
++    // MARK: Off
++
++    @Test("Off clears the bolus, also without a pump, and no advice can set it again") func off() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.pumpStep = nil
++        try await world.applied(.largeBolus, "0.8", "0")
++        #expect(world.buttons.current.large.bolus == nil)
++        #expect(world.buttons.current.large.target == 95)
++        #expect(world.buttons.current.small == FakeSettingsAdviceMealButtons.initial.small)
++        #expect(world.buttons.current.isEnabled)
++        #expect(world.notes.notes.last?.to == .number(0))
++        world.buttons.pumpStep = Fixture.decimal("0.05")
++        world.later(days: 7)
++        for (key, from, to) in [(Key.largeBolus, "0", "0.3"), (.largeBolus, "0.8", "0.3"), (.largeTarget, "95", "96")] {
++            try await world.push(key, from, to)
++            #expect(world.notes.notes.last?.reason == .notAllowed)
++        }
++        // The other button still takes advice.
++        try await world.push(.smallBolus, "0.4", "0.45")
++        #expect(world.notes.notes.last?.result == .staged)
++    }
++
++    // MARK: Back to previous
++
++    @Test("Back to previous works after off, without a rate limit, and leaves anchor and clock") func backAfterOff() async throws {
++        let world = try await MealButtonAdviceWorld()
++        let before = world.buttons.current
++        try await world.applied(.smallBolus, "0.4", "0")
++        let appliedAt = world.service.state.lastAppliedAt
++        world.later(days: 0.1)
++        try world.relaunch()
++        #expect(world.service.revertibleMealButtonChange?.previous == Fixture.decimal("0.4"))
++        #expect(world.service.revertibleChange == nil)
++        try await world.service.mealButtonBackToPrevious()
++        #expect(world.buttons.current == before)
++        let state = world.service.state
++        #expect(state.lastAppliedAt == appliedAt)
++        #expect(state.anchors["mealButtonSmallBolus"] == .scalar(Fixture.decimal("0.4")))
++        #expect(state.lastApplied["mealButtonSmallBolus"] == .scalar(Fixture.decimal("0.4")))
++        #expect(world.service.revertibleMealButtonChange == nil)
++        let note = try #require(world.notes.notes.last)
++        #expect(note.result == .reverted)
++        #expect(note.adviceId == world.notes.notes.first?.adviceId)
++        #expect(note.schemaVersion == 2)
++        #expect(note.units == "U")
++        #expect(note.from == .number(0))
++        #expect(note.to == .number(Fixture.decimal("0.4")))
++        await #expect(throws: SettingsAdviceError.nothingToApply) { try await world.service.mealButtonBackToPrevious() }
++    }
++
++    private static let misfits: [(String, (FakeSettingsAdviceMealButtons) -> Void)] = [
++        ("hard maximum", { $0.current.small.maxBolus = Fixture.decimal("0.35") }),
++        ("no hard maximum", { $0.current.small.maxBolus = nil }),
++        ("max bolus", { $0.maxBolus = Fixture.decimal("0.35") }),
++        ("max bolus unknown", { $0.maxBolus = nil }),
++        ("max IOB", { $0.maxIOB = Fixture.decimal("0.35") }),
++        ("max IOB unknown", { $0.maxIOB = nil }),
++        ("another pump", { $0.pumpStep = Fixture.decimal("0.3") }),
++        ("no pump", { $0.pumpStep = nil })
++    ]
++
++    @Test("Back to previous changes nothing when the old value no longer fits") func backMisfit() async throws {
++        for (cause, change) in Self.misfits {
++            let world = try await MealButtonAdviceWorld()
++            try await world.applied(.smallBolus, "0.4", "0")
++            change(world.buttons)
++            let before = world.buttons.current
++            await #expect(throws: SettingsAdviceError.refused(.outOfBounds), "\(cause)") {
++                try await world.service.mealButtonBackToPrevious()
++            }
++            #expect(world.buttons.current == before, "\(cause)")
++            #expect(world.buttons.written.count == 1, "\(cause)")
++            #expect(world.notes.results.last == "applied", "\(cause)")
++            #expect(world.service.revertibleMealButtonChange != nil, "\(cause): it can be tried again")
++        }
++    }
++
++    @Test("Back to previous of a target, also to one outside the range of an advice") func backTarget() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.current.small.target = 108
++        try await world.applied(.smallTarget, "108", "99")
++        world.buttons.pumpStep = nil
++        try await world.service.mealButtonBackToPrevious()
++        #expect(world.buttons.current.small.target == 108)
++        #expect(world.notes.notes.last?.units == "mg/dL")
++    }
++
++    @Test("Back to previous is not offered after a change by hand, and returns when the value does") func backAfterHand() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.applied(.smallBolus, "0.4", "0")
++        world.buttons.current.small.bolus = Fixture.decimal("0.3")
++        #expect(world.service.revertibleMealButtonChange == nil)
++        await #expect(throws: SettingsAdviceError.nothingToApply) { try await world.service.mealButtonBackToPrevious() }
++        // Not set and 0 are the same.
++        world.buttons.current.small.bolus = 0
++        #expect(world.service.revertibleMealButtonChange != nil)
++    }
++
++    @Test("Only the last change of the channel can be taken back, whichever version it had") func oneLastChange() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.pushSetting()
++        try await world.service.apply()
++        #expect(world.service.revertibleChange != nil)
++        world.later(days: 2)
++        try await world.applied(.smallBolus, "0.4", "0.35")
++        #expect(world.service.revertibleChange == nil)
++        #expect(world.service.revertibleMealButtonChange != nil)
++        world.later(days: 2)
++        try await world.push(version: 1, kind: "preference", "autosens_max", Fixture.decimal("1.1"), 1)
++        try await world.service.apply()
++        #expect(world.service.revertibleChange != nil)
++        #expect(world.service.revertibleMealButtonChange == nil)
++    }
++
++    // MARK: Rate and anchor
++
++    @Test("One rate clock for both versions") func sharedRate() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.pushSetting()
++        try await world.service.apply()
++        try await world.push(.smallBolus, "0.4", "0.35")
++        #expect(world.notes.notes.last?.reason == .rate)
++        world.later(days: 1)
++        try await world.push(.smallBolus, "0.4", "0.45")
++        #expect(world.notes.notes.last?.reason == .rate, "More insulin waits 6 days")
++        try await world.applied(.smallBolus, "0.4", "0.35")
++        try await world.push(version: 1, kind: "preference", "autosens_max", Fixture.decimal("1.1"), 1)
++        #expect(world.notes.notes.last?.reason == .rate, "And the other way around")
++        // Re-pairing does not reset it.
++        try await world.pair()
++        try await world.push(.smallBolus, "0.35", "0.3")
++        #expect(world.notes.notes.last?.reason == .rate)
++    }
++
++    @Test(
++        "The anchor is the value at the first advice, stays through changes of the channel, and moves with one by hand"
++    ) func anchor() async throws {
++        let world = try await MealButtonAdviceWorld()
++        world.buttons.current.small.target = 99
++        try await world.applied(.smallTarget, "99", "90")
++        world.later(days: 6)
++        try await world.applied(.smallTarget, "90", "82")
++        #expect(world.service.state.anchors["mealButtonSmallTarget"] == .scalar(99))
++        world.later(days: 6)
++        // 79 is 3.7% below 82, but 20.2% below 99.
++        try await world.push(.smallTarget, "82", "79")
++        #expect(world.notes.notes.last?.reason == .limit)
++        world.buttons.current.small.target = 83
++        try await world.applied(.smallTarget, "83", "79")
++        #expect(world.service.state.anchors["mealButtonSmallTarget"] == .scalar(83))
++    }
++
++    /// Steps applied 31 days apart, the app started again in between, then one that is within the limit of a step. `within`
++    /// stays inside 20% of the first value and `beyond` does not.
++    private struct LongRun {
++        let version: Int
++        let key: String
++        let steps: [String]
++        let within: String
++        let beyond: String
++    }
++
++    private static let longRuns = [
++        // Version 1: less insulin, then more.
++        LongRun(version: 1, key: "autosens_min", steps: ["0.8", "0.7"], within: "0.65", beyond: "0.6"),
++        LongRun(version: 1, key: "autosens_max", steps: ["1.2", "1.3", "1.4"], within: "1.35", beyond: "1.5"),
++        // Version 2: less insulin, then more.
++        LongRun(version: 2, key: "mealButtonSmallTarget", steps: ["79", "90"], within: "94", beyond: "99"),
++        LongRun(version: 2, key: "mealButtonLargeTarget", steps: ["108", "98", "89"], within: "87", beyond: "81")
++    ]
++
++    @Test(
++        "The total of 20% counts from the original value, also when our own last change is more than 30 days ago",
++        arguments: 0 ..< 4
++    ) func totalNeverForgotten(index: Int) async throws {
++        let run = Self.longRuns[index]
++        let kind = run.version == 2 ? "mealButton" : "preference"
++        for (to, reason) in [(run.within, nil), (run.beyond, SettingsAdviceRefusal.limit)] {
++            let world = try await MealButtonAdviceWorld()
++            let first = Fixture.decimal(run.steps[0])
++            if let key = Key(rawValue: run.key) { world.buttons.current[key.button].target = first }
++            for (from, next) in zip(run.steps, run.steps.dropFirst()) {
++                try await world.push(version: run.version, kind: kind, run.key, Fixture.decimal(from), Fixture.decimal(next))
++                try await world.service.apply()
++                world.later(days: 31)
++                try world.relaunch()
++            }
++            let last = try #require(run.steps.last)
++            #expect(world.service.state.anchors[run.key] == .scalar(first))
++            try await world.push(version: run.version, kind: kind, run.key, Fixture.decimal(last), Fixture.decimal(to))
++            #expect(world.notes.notes.last?.reason == reason, "\(run.key) \(last) to \(to)")
++            #expect(world.notes.notes.last?.result == (reason == nil ? .staged : .refused), "\(run.key) \(last) to \(to)")
++        }
++    }
++
++    // MARK: Unpairing
++
++    @Test("Unpairing restores toward less insulin at once, for a bolus and a target") func unpairLess() async throws {
++        let world = try await MealButtonAdviceWorld()
++        let before = world.buttons.current
++        try await world.applied(.smallBolus, "0.4", "0.6")
++        world.later(days: 6)
++        try await world.applied(.largeTarget, "95", "90")
++        await world.service.unpair()
++        #expect(world.buttons.current == before)
++        #expect(world.service.state.mealButtons == SettingsAdviceMealButtonState())
++        #expect(world.notes.results.suffix(2) == ["reverted", "reverted"])
++        #expect(world.notes.notes.suffix(2).allSatisfy { $0.sid == world.sender.sid && $0.schemaVersion == 2 })
++        #expect(!world.service.isPaired)
++    }
++
++    @Test("Unpairing leaves a restore toward more insulin waiting for Apply, also after off") func unpairMore() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.applied(.smallBolus, "0.4", "0")
++        await world.service.unpair()
++        #expect(world.buttons.current.small.bolus == nil)
++        try world.relaunch()
++        let restore = try #require(world.service.state.mealButtons.pendingRestores.first)
++        #expect(world.service.state.mealButtons.pendingRestores.count == 1)
++        // A new pairing keeps it.
++        try await world.pair()
++        #expect(world.service.state.mealButtons.pendingRestores == [restore])
++        try await world.service.applyMealButtonRestore(id: restore.id)
++        #expect(world.buttons.current == FakeSettingsAdviceMealButtons.initial)
++        #expect(world.service.state.mealButtons.pendingRestores.isEmpty)
++        #expect(world.notes.notes.last?.result == .reverted)
++        #expect(world.notes.notes.last?.adviceId == restore.id)
++        await #expect(throws: SettingsAdviceError.nothingToApply) {
++            try await world.service.applyMealButtonRestore(id: restore.id) }
++    }
++
++    @Test("A target raised by the channel goes down again only after Apply") func unpairTargetMore() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.applied(.smallTarget, "95", "99")
++        await world.service.unpair()
++        #expect(world.buttons.current.small.target == 99)
++        #expect(world.service.state.mealButtons.pendingRestores.map(\.to) == [95])
++    }
++
++    @Test("A waiting restore that no longer fits, or whose value changed, changes nothing") func restoreMisfit() async throws {
++        for (cause, change) in Self.misfits {
++            let world = try await MealButtonAdviceWorld()
++            try await world.applied(.smallBolus, "0.4", "0")
++            await world.service.unpair()
++            change(world.buttons)
++            let before = world.buttons.current
++            let id = try #require(world.service.state.mealButtons.pendingRestores.first?.id)
++            await #expect(throws: SettingsAdviceError.refused(.outOfBounds), "\(cause)") {
++                try await world.service.applyMealButtonRestore(id: id)
++            }
++            #expect(world.buttons.current == before, "\(cause)")
++            #expect(world.service.state.mealButtons.pendingRestores.count == 1, "\(cause)")
++            world.buttons.current.small.bolus = Fixture.decimal("0.1")
++            await #expect(throws: SettingsAdviceError.refused(.conflict), "\(cause)") {
++                try await world.service.applyMealButtonRestore(id: id)
++            }
++            #expect(world.buttons.current.small.bolus == Fixture.decimal("0.1"), "\(cause)")
++            #expect(world.service.state.mealButtons.pendingRestores.isEmpty, "\(cause)")
++        }
++    }
++
++    @Test("At unpairing a smaller bolus that does not fit is not written either, and waits") func unpairMisfit() async throws {
++        for (cause, change) in Self.misfits {
++            let world = try await MealButtonAdviceWorld()
++            try await world.applied(.smallBolus, "0.4", "0.6")
++            change(world.buttons)
++            let before = world.buttons.current
++            await world.service.unpair()
++            #expect(world.buttons.current == before, "\(cause)")
++            #expect(world.service.state.mealButtons.pendingRestores.map(\.to) == [Fixture.decimal("0.4")], "\(cause)")
++            world.service.discardMealButtonRestore(id: try #require(world.service.state.mealButtons.pendingRestores.first?.id))
++            #expect(world.stateStore.state.mealButtons.pendingRestores.isEmpty, "\(cause)")
++        }
++    }
++
++    @Test("Unpairing leaves a value changed by hand, or taken back, alone") func unpairHand() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.applied(.smallBolus, "0.4", "0.6")
++        world.buttons.current.small.bolus = Fixture.decimal("0.55")
++        await world.service.unpair()
++        #expect(world.buttons.current.small.bolus == Fixture.decimal("0.55"))
++        let other = try await MealButtonAdviceWorld()
++        try await other.applied(.smallBolus, "0.4", "0")
++        try await other.service.mealButtonBackToPrevious()
++        await other.service.unpair()
++        #expect(other.service.state.mealButtons.pendingRestores.isEmpty)
++        #expect(other.buttons.current == FakeSettingsAdviceMealButtons.initial)
++    }
++
++    @Test("Lost keys follow the same rules, and an unreadable Keychain changes nothing") func lostKeys() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.applied(.smallBolus, "0.4", "0.6")
++        world.keyStore.unavailable = true
++        await world.service.refresh()
++        #expect(world.buttons.current.small.bolus == Fixture.decimal("0.6"))
++        world.keyStore.unavailable = false
++        world.keyStore.keys = nil
++        await world.service.refresh()
++        #expect(world.buttons.current.small.bolus == Fixture.decimal("0.4"))
++        #expect(world.service.state.sid == nil)
++    }
++
++    // MARK: Texts
++
++    /// In the language and the number format of the test run.
++    @Test("The text names the button and both values, in the user's unit, with off for 0") func texts() async throws {
++        let world = try await MealButtonAdviceWorld()
++        func insulin(_ value: String) -> String { MealButtonText.units(Fixture.decimal(value).formatted(.insulin)) }
++        func text(_ key: Key, _ from: Decimal, _ to: Decimal) -> String { world.service.text(key, from: from, to: to) }
++        let bolus = text(.smallBolus, Fixture.decimal("0.4"), Fixture.decimal("0.45"))
++        #expect(bolus == SettingsAdviceMealButtonText.bolus(MealButtonText.smallMeal(), "\(insulin("0.4")) → \(insulin("0.45"))"))
++        #expect(text(.largeBolus, Fixture.decimal("0.8"), 0).hasPrefix(MealButtonText.largeMeal()))
++        #expect(text(.largeBolus, Fixture.decimal("0.8"), 0).hasSuffix("→ " + SettingsAdviceMealButtonText.off()))
++        #expect(text(.smallTarget, 95, 91).hasSuffix("95 mg/dL → 91 mg/dL"))
++        world.buttons.units = .mmolL
++        #expect(
++            text(.smallTarget, 95, 91)
++                .hasSuffix("\(Decimal(95).formatted(withUnits: .mmolL)) → \(Decimal(91).formatted(withUnits: .mmolL))")
++        )
++        #expect(!text(.smallTarget, 95, 91).contains("mg/dL"))
++        // Both 5.4 mmol/L.
++        #expect(text(.smallTarget, 98, 97).contains("(98 mg/dL)"))
++        #expect(text(.smallTarget, 98, 97).contains("(97 mg/dL)"))
++
++        try await world.push(.smallBolus, "0.4", "0.5")
++        var shown = world.service.text(of: try #require(world.service.state.staged))
++        #expect(shown.contains("tester"))
++        #expect(shown.hasSuffix("(+25%)"))
++        try await world.push(.smallBolus, "0.4", "0")
++        shown = world.service.text(of: try #require(world.service.state.staged))
++        #expect(shown.hasSuffix(SettingsAdviceMealButtonText.off()), "No percentage for off")
++        let note = try #require(world.notes.notes.last)
++        #expect(note.text.hasPrefix("advice \(note.adviceId) staged: " + MealButtonText.smallMeal()))
++        #expect(note.text.hasSuffix("-> " + SettingsAdviceMealButtonText.off()))
++        try await world.push(.smallBolus, "0.4", "0.43")
++        #expect(world.notes.notes.last?.text.hasSuffix(" (out_of_bounds)") == true)
++    }
++
++    @Test("The text of an advice of version 1 is the one it had") func settingText() async throws {
++        let world = try await MealButtonAdviceWorld()
++        try await world.pushSetting()
++        let staged = try #require(world.service.state.staged)
++        #expect(world.service.text(of: staged) == SettingsAdviceService.summary(of: staged))
++        #expect(world.notifier.staged.first?.body == SettingsAdviceService.summary(of: staged))
++        #expect(world.notifier.staged.first?.title == String(localized: "Settings advice"))
++    }
++}
++
++@Suite("Settings advice: meal-button texts") struct SettingsAdviceMealButtonTextTests {
++    private func table(_ language: String) throws -> (SettingsAdviceMealButtonText) -> String {
++        let path = try #require(Bundle.main.path(forResource: language, ofType: "lproj"))
++        let bundle = try #require(Bundle(path: path))
++        return { bundle.localizedString(forKey: $0.rawValue, value: "<missing>", table: SettingsAdviceMealButtonText.table) }
++    }
++
++    private func places(_ text: String) -> Int { text.components(separatedBy: "@").count - 1 }
++
++    @Test("Every text has a Dutch translation in the built app, with the same arguments") func dutch() throws {
++        let dutch = try table("nl")
++        let english = try table("en")
++        for key in SettingsAdviceMealButtonText.allCases {
++            #expect(english(key) == key.rawValue, "\(key)")
++            #expect(dutch(key) != "<missing>", "\(key)")
++            #expect(places(dutch(key)) == places(key.rawValue), "\(key)")
++            if key != .bolus { #expect(dutch(key) != key.rawValue, "\(key)") }
++        }
++        #expect(dutch(.off) == "uit")
++        #expect(String(format: dutch(.bolus), "Kleine maaltijd", "0,4 E → 0,45 E") == "Kleine maaltijd, bolus: 0,4 E → 0,45 E")
++    }
++
++    @Test("Every refusal has a readable reason") func reasons() {
++        for reason in SettingsAdviceRefusal.allCases {
++            let text = SettingsAdviceMealButtonFailure(error: SettingsAdviceError.refused(reason)).localizedDescription
++            #expect(!text.contains("%"), "\(reason)")
++            #expect(text != SettingsAdviceError.refused(reason).localizedDescription, "\(reason)")
++        }
++    }
++
++    @Test("The views and the service show no text that is not in the table") func sources() throws {
++        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
++            .deletingLastPathComponent().appendingPathComponent("Trio/Sources", isDirectory: true)
++        let source = try String(
++            contentsOf: root.appendingPathComponent("Modules/SettingsAdvice/SettingsAdviceMealButtonSections.swift"),
++            encoding: .utf8
++        )
++        #expect(source.range(of: "(Text|Button|Section|Label)\\(\\s*\"", options: .regularExpression) == nil)
++    }
++}
+diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceStoredStateTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceStoredStateTests.swift
+new file mode 100644
+index 000000000..ff89f48b5
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/SettingsAdviceStoredStateTests.swift
+@@ -0,0 +1,149 @@
++import Foundation
++import Testing
++@testable import Trio
++
++private final class StoredStateBundleToken {}
++
++/// What the last build without meal-button advice stored and posted: `advice-v1-state.json` is the state file it wrote,
++/// with a waiting advice, and `advice-v1-notes.json` the notes of the same messages. Both must stay as they are.
++@Suite("Settings advice: state and notes of the build before meal buttons") @MainActor struct SettingsAdviceStoredStateTests {
++    private func file(_ name: String) throws -> Data {
++        let bundle = Bundle(for: StoredStateBundleToken.self)
++        return try Data(contentsOf: #require(bundle.url(forResource: name, withExtension: "json")))
++    }
++
++    private final class World {
++        let sender = TestAdviceSender()
++        let access = FakeSettingsAdviceAccess()
++        let buttons = FakeSettingsAdviceMealButtons()
++        let clock = TestClock(Date(timeIntervalSince1970: 1_800_345_600 + 3600))
++        let notes = RecordingNoteSink()
++        let keyStore = InMemorySettingsAdviceKeyStore()
++        let store: FileSettingsAdviceStateStore
++        let stateFile: URL
++
++        init(state: Data) throws {
++            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
++            stateFile = directory.appendingPathComponent("SettingsAdvice/state.json")
++            try FileManager.default.createDirectory(
++                at: stateFile.deletingLastPathComponent(),
++                withIntermediateDirectories: true
++            )
++            try state.write(to: stateFile)
++            store = FileSettingsAdviceStateStore(directory: directory)
++            keyStore.keys = try #require(SettingsAdvicePairingCode.parse(sender.pairingLink())).keys
++        }
++
++        @MainActor func service() -> SettingsAdviceService {
++            SettingsAdviceService(
++                access: access,
++                mealButtons: buttons,
++                keyStore: keyStore,
++                stateStore: store,
++                notes: notes,
++                notifier: nil,
++                clock: { [clock] in clock.now }
++            )
++        }
++    }
++
++    @Test("A state of the old build is read completely, and only the part for meal buttons is new") func reads() throws {
++        let data = try file("advice-v1-state")
++        let state = try JSONDecoder().decode(SettingsAdviceState.self, from: data)
++        #expect(state.mealButtons == SettingsAdviceMealButtonState())
++        #expect(state.staged?.message.isMealButton == false)
++        let old = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
++        var new = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(state)) as? [String: Any])
++        #expect(new.removeValue(forKey: "mealButtons") != nil)
++        #expect(NSDictionary(dictionary: new) == NSDictionary(dictionary: old))
++    }
++
++    @Test("An advice that waited during the update can still be applied and taken back") func appliesWaiting() async throws {
++        let world = try World(state: file("advice-v1-state"))
++        world.access.preferences[.autosensMax] = MealButtonFixture.decimal("1.1")
++        let service = world.service()
++        await service.refresh()
++        let staged = try #require(service.state.staged)
++        #expect(service.text(of: staged) == SettingsAdviceService.summary(of: staged))
++        #expect(service.state.lastChange?.key == .autosensMax)
++        try await service.apply()
++        #expect(world.notes.results == ["applied"])
++        #expect(world.notes.notes.first?.schemaVersion == 1)
++        #expect(world.access.writes.count == 1)
++        #expect(world.buttons.written.isEmpty)
++        #expect(service.state.pendingRestores.count == 1)
++        #expect(service.state.anchors["autosens_min"] == .scalar(MealButtonFixture.decimal("0.8")))
++        // The rate clock of the old state counts for the buttons, and the state is read again after a restart.
++        world.clock.now += 3600
++        let again = world.service()
++        #expect(again.state == service.state)
++        var fields = world.sender.fields(issuedAt: world.clock.now.timeIntervalSince1970, change: [
++            "kind": "mealButton", "key": "mealButtonSmallBolus", "from": TestAdviceSender.number("0.4"), "to": 0
++        ])
++        fields["schemaVersion"] = 2
++        await again.handlePush(adviceData: try world.sender.seal(fields))
++        #expect(world.notes.notes.last?.reason == .rate)
++        try await again.backToPrevious()
++        #expect(world.notes.results.last == "reverted")
++    }
++
++    @Test("The same messages of version 1 give the same notes, letter for letter") func notes() async throws {
++        let sender = TestAdviceSender()
++        let clock = TestClock(Date(timeIntervalSince1970: 1_800_000_000))
++        let notes = RecordingNoteSink()
++        let service = SettingsAdviceService(
++            access: FakeSettingsAdviceAccess(),
++            mealButtons: FakeSettingsAdviceMealButtons(),
++            keyStore: InMemorySettingsAdviceKeyStore(),
++            stateStore: InMemorySettingsAdviceStateStore(),
++            notes: notes,
++            notifier: nil,
++            clock: { clock.now }
++        )
++        func number(_ text: String) -> NSDecimalNumber { TestAdviceSender.number(text) }
++        func push(_ change: [String: Any]?, _ id: Int, codeOffset: TimeInterval = 0) async throws {
++            let now = clock.now.timeIntervalSince1970
++            await service.handlePush(adviceData: try sender.seal(sender.fields(
++                issuedAt: now,
++                adviceId: "00000000-0000-4000-8000-00000000000\(id)",
++                change: change,
++                totp: sender.totp(at: now + codeOffset)
++            )))
++        }
++        let code = try #require(SettingsAdvicePairingCode.parse(sender.pairingLink()))
++        try await service.pair(with: code)
++        try await push(["kind": "preference", "key": "max_iob", "from": 6, "to": 5], 1)
++        try await service.apply()
++        await service.unpair()
++        try await service.pair(with: code)
++        clock.now += 2 * 86400
++        try await push(nil, 2)
++        try await service.apply()
++        clock.now += 2 * 86400
++        try await push(["kind": "preference", "key": "autosens_min", "from": number("0.8"), "to": number("0.7")], 3)
++        try await push([
++            "kind": "schedule", "key": "sens", "profile": "default", "units": "mg/dL", "from": [[0, 90]], "to": [[0, 95]]
++        ], 4, codeOffset: 30)
++        try await push(
++            ["kind": "preference", "key": "autosens_min", "from": number("0.8"), "to": number("0.75")],
++            5,
++            codeOffset: -30
++        )
++        let formatter = ISO8601DateFormatter()
++        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
++        let posted = try JSONSerialization.data(
++            withJSONObject: notes.notes.map { $0.treatment(formatter: formatter) },
++            options: [.sortedKeys, .withoutEscapingSlashes]
++        )
++        let expected = try String(decoding: file("advice-v1-notes"), as: UTF8.self).trimmingCharacters(in: .newlines)
++        #expect(String(decoding: posted, as: UTF8.self) == expected)
++    }
++
++    @Test("A stored part that cannot be read does not go unnoticed") func damaged() throws {
++        var json = try #require(JSONSerialization.jsonObject(with: file("advice-v1-state")) as? [String: Any])
++        json["mealButtons"] = ["pendingRestores": [["id": "x"]]]
++        let world = try World(state: JSONSerialization.data(withJSONObject: json))
++        _ = world.store.load()
++        #expect(world.store.isUnavailable, "As any other damaged state: kept aside, nothing overwritten")
++    }
++}
+diff --git a/TrioTests/SettingsAdviceTests/advice-v1-notes.json b/TrioTests/SettingsAdviceTests/advice-v1-notes.json
+new file mode 100644
+index 000000000..f94f2c0a8
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/advice-v1-notes.json
+@@ -0,0 +1 @@
++[{"created_at":"2027-01-15T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000001 staged: max_iob 6 -> 5","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000001","approvedBy":"tester","from":6,"key":"max_iob","profile":null,"reason":null,"result":"staged","schemaVersion":1,"sid":"0123456789abcdef","to":5,"units":null}},{"created_at":"2027-01-15T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000001 applied: max_iob 6 -> 5","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000001","approvedBy":"tester","from":6,"key":"max_iob","profile":null,"reason":null,"result":"applied","schemaVersion":1,"sid":"0123456789abcdef","to":5,"units":null}},{"created_at":"2027-01-17T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000002 staged: autosens_max 1.2 -> 1.1","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000002","approvedBy":"tester","from":1.2,"key":"autosens_max","profile":null,"reason":null,"result":"staged","schemaVersion":1,"sid":"0123456789abcdef","to":1.1,"units":null}},{"created_at":"2027-01-17T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000002 applied: autosens_max 1.2 -> 1.1","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000002","approvedBy":"tester","from":1.2,"key":"autosens_max","profile":null,"reason":null,"result":"applied","schemaVersion":1,"sid":"0123456789abcdef","to":1.1,"units":null}},{"created_at":"2027-01-19T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000003 staged: autosens_min 0.8 -> 0.7","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000003","approvedBy":"tester","from":0.8,"key":"autosens_min","profile":null,"reason":null,"result":"staged","schemaVersion":1,"sid":"0123456789abcdef","to":0.7,"units":null}},{"created_at":"2027-01-19T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000003 superseded: autosens_min 0.8 -> 0.7","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000003","approvedBy":"tester","from":0.8,"key":"autosens_min","profile":null,"reason":null,"result":"superseded","schemaVersion":1,"sid":"0123456789abcdef","to":0.7,"units":null}},{"created_at":"2027-01-19T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000004 staged: sens 0:90 -> 0:95","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000004","approvedBy":"tester","from":[[0,90]],"key":"sens","profile":"default","reason":null,"result":"staged","schemaVersion":1,"sid":"0123456789abcdef","to":[[0,95]],"units":"mg/dL"}},{"created_at":"2027-01-19T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000004 superseded: sens 0:90 -> 0:95","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000004","approvedBy":"tester","from":[[0,90]],"key":"sens","profile":"default","reason":null,"result":"superseded","schemaVersion":1,"sid":"0123456789abcdef","to":[[0,95]],"units":"mg/dL"}},{"created_at":"2027-01-19T08:00:00.000Z","enteredBy":"trio-advice","eventType":"Note","notes":"advice 00000000-0000-4000-8000-000000000005 staged: autosens_min 0.8 -> 0.75","trioAdvice":{"adviceId":"00000000-0000-4000-8000-000000000005","approvedBy":"tester","from":0.8,"key":"autosens_min","profile":null,"reason":null,"result":"staged","schemaVersion":1,"sid":"0123456789abcdef","to":0.75,"units":null}}]
+diff --git a/TrioTests/SettingsAdviceTests/advice-v1-state.json b/TrioTests/SettingsAdviceTests/advice-v1-state.json
+new file mode 100644
+index 000000000..0471e193a
+--- /dev/null
++++ b/TrioTests/SettingsAdviceTests/advice-v1-state.json
+@@ -0,0 +1 @@
++{"anchors":{"autosens_min":0.8,"max_iob":5,"sens@Default":[[0,90]],"autosens_max":1.2,"insulinPeakTime":75,"basal@Sport":[[0,0.6]],"maxBasal":3,"maxSMBBasalMinutes":45,"basal@Default":[[0,0.8],[28800,0.9]]},"pendingRestores":[{"from":5,"key":"max_iob","to":6,"id":"805b54ad-70d3-4423-b9dc-ee7153740f7e"}],"lastApplied":{"autosens_max":1.1},"pairedAt":1800000000,"lastChange":{"adviceId":"00000000-0000-4000-8000-000000000002","key":"autosens_max","previous":1.2,"applied":1.1},"lastAppliedAt":1800172800,"ledger":{"adviceIds":{"00000000-0000-4000-8000-000000000005":1800345600,"00000000-0000-4000-8000-000000000003":1800345600,"00000000-0000-4000-8000-000000000002":1800172800,"00000000-0000-4000-8000-000000000004":1800345600},"totpCounters":[60011520,60011521,60011519]},"staged":{"receivedAt":1800345600,"message":{"totp":"601340","source":"weekly","schemaVersion":1,"approvedBy":"tester","baseFingerprint":"00112233aabbccdd","expiresAt":1800432000,"change":{"to":0.75,"key":"autosens_min","from":0.8,"kind":"preference"},"issuedAt":1800345600,"adviceId":"00000000-0000-4000-8000-000000000005","sid":"0123456789abcdef"},"percentChanges":[-6.3]},"sid":"0123456789abcdef"}
+diff --git a/docs/advice-channel-meal-buttons.md b/docs/advice-channel-meal-buttons.md
+new file mode 100644
+index 000000000..ee2b11d94
+--- /dev/null
++++ b/docs/advice-channel-meal-buttons.md
+@@ -0,0 +1,50 @@
++# Settings-advice channel: meal-button values (schemaVersion 2)
++
++Shipped as `patches/0007-meal-button-advice.patch`, on top of `0005-settings-advice-channel.patch` (the channel,
++`docs/advice-channel.md`) and `0006-meal-buttons.patch` (the buttons). "§" below refers to `docs/advice-channel.md`.
++
++The channel may propose a new bolus or target for one meal button. It can never press a button, give a bolus, switch the
++buttons on, or change a duration, a hard maximum or a limit of the checks. Nothing changes until the phone's user taps
++**Apply** and confirms with Face ID or the passcode.
++
++**Own version, version 1 unchanged.** An advice on a meal button has `schemaVersion` 2 and `change.kind` `mealButton`. Any
++other combination of the two is `unsupported`. Everything in §1-§8 holds for both versions unless this document says
++otherwise. Pairing stays as it is. `baseFingerprint` is computed exactly as in §7: the button values are **not** in it.
++`from` guards the button value itself.
++
++```json
++{ "kind": "mealButton", "key": "mealButtonSmallBolus", "from": 0.4, "to": 0.45 }
++{ "kind": "mealButton", "key": "mealButtonLargeTarget", "from": 95, "to": 91 }
++```
++
++| Key | Unit | More insulin when | Per change | Bounds |
++|---|---|---|---|---|
++| `mealButtonSmallBolus`, `mealButtonLargeBolus` | U | up | at most 0.5 U toward more; no limit toward less | 0.05 up to the smallest of that button's hard maximum, max bolus and max IOB; or exactly 0 |
++| `mealButtonSmallTarget`, `mealButtonLargeTarget` | mg/dL, whole numbers, always | down | §5: 10% toward more, 15% toward less | 79 to 99 (4.4 to 5.5 mmol/L at Trio's 0.0555) |
++
++- The keys are the names of the settings in `TrioSettings`. Screens show glucose in the user's unit.
++- There is no percentage and no cumulative limit on a bolus: the hard maximum on the phone is the limit. The targets keep
++  the 20% cumulative limit.
++- **Bolus step.** On a multiple of 0.05 and an amount the pump gives without rounding, by the same rounding as a press.
++  Without a pump to ask, or when max bolus or max IOB cannot be read, every bolus except 0 is `out_of_bounds`.
++- **Off.** A bolus `to` 0 clears the button's bolus (no value is stored), which disables that button only. It is less
++  insulin and needs no pump. An advice cannot set it again: a change on a button that has no bolus, no target or no hard
++  maximum, or while the buttons are switched off, is `not_allowed`. A cleared bolus and 0 count as the same value.
++- **Going back.** "Back to previous" and the restore after unpairing (§2, §6) work for these keys too, also after off: by
++  hand with Face ID, or waiting for Apply when it is more insulin. Before writing, the value is checked again against the
++  hard maximum, max bolus, max IOB and the pump of that moment, and nothing changes when it no longer fits. A restore
++  toward less insulin that does not fit at the moment of unpairing waits for Apply as well.
++- **Rate.** One counter for all settings of both versions: 6 days toward more insulin, 24 h toward less. Only the last
++  change of the channel, of either version, can be taken back.
++- **Anchor.** These keys have no anchor from pairing. It is the current value at the first advice for that key, or after a
++  change outside the channel.
++- **Sources.** `weekly`, or `guard:<id>` toward less insulin only. Another source is `unsupported` at receipt, as in §4.
++- **Checks at receipt and again at Apply**, in the order of §5. Writing goes through the same path as the settings screen of
++  the buttons and changes only the one value. A press whose confirm screen is open at that moment is refused by the press's
++  own second check.
++- **Results** (§8) keep their shape, with `trioAdvice.schemaVersion` 2, the key above and `units` `U` or `mg/dL`. The text of
++  the note names the button and the value in the phone's language.
++
++The shared test vectors are in `TrioTests/SettingsAdviceTests/advice-vectors-v2.json`; the sender runs the same file,
++which calls this document §11. There `bad-source` and `sb-wrong-kind` expect `not_allowed`, the answer of the rules; as a
++message both are refused earlier, at receipt, with `unsupported`.
