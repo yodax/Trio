@@ -3416,10 +3416,10 @@ index 000000000..4cbceb296
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
 new file mode 100644
-index 000000000..52a226e00
+index 000000000..20b8acdf9
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdvicePendingWriteTests.swift
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,254 @@
 +import Foundation
 +import SwiftUI
 +import Testing
@@ -3642,18 +3642,21 @@ index 000000000..52a226e00
 +        }
 +    }
 +
-+    @Test("Going back works once, also when the applied value is set again by hand") func backOnce() async throws {
++    @Test("Going back works once", arguments: AdviceTestKind.allCases) func backOnce(kind: AdviceTestKind) async throws {
 +        let world = try await AdviceDiskWorld()
-+        try await world.push(.mealButton, "mealButtonSmallBolus", "0.4", "0.6")
++        try await world.push(kind, kind.key, kind.old, kind.new)
 +        try await world.service.apply()
-+        let change = try #require(world.service.revertibleMealButtonChange)
-+        try await world.service.mealButtonBackToPrevious(change)
-+        world.service.mealButtons?.writeSettings(
-+            SettingsAdviceMealButtonKey.smallBolus.setting(Fixture.decimal("0.6"), in: world.buttons.currentSettings)
-+        )
-+        #expect(world.service.revertibleMealButtonChange == nil)
-+        await #expect(throws: SettingsAdviceError.nothingToApply) { try await world.service.mealButtonBackToPrevious(change) }
-+        #expect(world.value("mealButtonSmallBolus") == Fixture.decimal("0.6"))
++        let setting = world.service.revertibleChange
++        let button = world.service.revertibleMealButtonChange
++        try await world.back(kind)
++        try world.setByHand(kind, kind.new)
++        #expect(!world.canGoBack(kind))
++        await #expect(throws: SettingsAdviceError.nothingToApply) {
++            if let setting { try await world.service.backToPrevious(setting) }
++            if let button { try await world.service.mealButtonBackToPrevious(button) }
++        }
++        #expect((setting == nil) != (button == nil))
++        #expect(world.value(kind.key) == Fixture.decimal(kind.new))
 +    }
 +
 +    @Test("Going back leaves the anchor where the first advice put it") func backKeepsAnchor() async throws {
@@ -3673,10 +3676,10 @@ index 000000000..52a226e00
 +}
 diff --git a/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift b/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift
 new file mode 100644
-index 000000000..df97abefe
+index 000000000..0ae98b22c
 --- /dev/null
 +++ b/TrioTests/SettingsAdviceTests/SettingsAdviceSafetyTests.swift
-@@ -0,0 +1,787 @@
+@@ -0,0 +1,789 @@
 +import CoreData
 +import Foundation
 +import LoopKit
@@ -3886,15 +3889,15 @@ index 000000000..df97abefe
 +    }
 +
 +    /// Another settings screen.
-+    func setByHand(_ kind: AdviceTestKind) throws {
++    func setByHand(_ kind: AdviceTestKind, _ value: String) throws {
 +        if kind == .setting {
-+            manager.preferences.autosensMax = decimal(kind.byHand)
++            manager.preferences.autosensMax = decimal(value)
 +        } else {
 +            var settings = buttons.currentSettings
-+            settings.small.bolus = decimal(kind.byHand)
++            settings.small.bolus = decimal(value)
 +            manager.settings.mealButtons = settings
 +        }
-+        #expect(value(kind.key) == decimal(kind.byHand))
++        #expect(self.value(kind.key) == decimal(value))
 +    }
 +
 +    func canGoBack(_ kind: AdviceTestKind) -> Bool {
@@ -4161,7 +4164,7 @@ index 000000000..df97abefe
 +        world.files.aroundSave = nil
 +        // Not written, written, and changed by hand meanwhile.
 +        let other = try await AdviceDiskWorld()
-+        try other.setByHand(kind)
++        try other.setByHand(kind, kind.byHand)
 +        var files = images[0].files
 +        files[kind.file] = other.files.base.files[kind.file]
 +        images.append(.init(files: files, state: images[0].state, posted: []))
@@ -4378,7 +4381,9 @@ index 000000000..df97abefe
 +        try await world.push(.mealButton, "mealButtonSmallBolus", "0.4", to)
 +        try await world.service.apply()
 +        let live = world.buttons.currentSettings
++        world.unlock.during = { Issue.record("Face ID for a save that cannot happen") }
 +        await editor.save()
++        world.unlock.during = nil
 +        #expect(world.buttons.currentSettings == live, "Nothing was saved")
 +        #expect(world.value("mealButtonSmallBolus") == decimal(to))
 +        #expect(editor.notice == .changed)
